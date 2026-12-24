@@ -9,9 +9,10 @@ var node_id: String = ""
 
 func _ready():
 	node_id = str(get_tree().current_scene.get_path_to(self))
+	add_to_group("ritual_node")
 	body_entered.connect(_on_body_entered)
 	if GameData.active_ritual_node == node_id:
-		$ColorRect.color = Color.YELLOW
+		$Sprite2D.modulate = Color.YELLOW
 
 func _on_body_entered(body):
 	if body.is_in_group("player") and GameData.active_ritual_node != node_id:
@@ -26,9 +27,9 @@ func _on_body_entered(body):
 # instead of the instant color-snap this used to be.
 func _activate() -> void:
 	GameData.in_cutscene = true
-	$ColorRect.color = Color.WHITE
+	$Sprite2D.modulate = Color.WHITE
 	var tween := create_tween()
-	tween.tween_property($ColorRect, "color", Color.YELLOW, 1.0)
+	tween.tween_property($Sprite2D, "modulate", Color.YELLOW, 1.0)
 	await get_tree().create_timer(1.0).timeout
 	# GameData is an autoload, so clearing in_cutscene here is safe even if
 	# this node got freed during the wait (e.g. a scene reload from dying

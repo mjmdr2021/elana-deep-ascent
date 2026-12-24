@@ -1,7 +1,7 @@
 [gd_scene format=3 uid="uid://6d4hy8iotgv"]
 
 [ext_resource type="Script" uid="uid://g2gqp2gh60jn" path="res://ore_node.gd" id="1_on8wq"]
-[ext_resource type="Texture2D" uid="uid://bx18xhtpkupj8" path="res://ore-node.png" id="2_uni3r"]
+[ext_resource type="Texture2D" path="res://assets/cave_ore_node_16x24.png" id="2_uni3r"]
 [ext_resource type="Script" path="res://proximity_visibility.gd" id="3_pv"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_02wh1"]

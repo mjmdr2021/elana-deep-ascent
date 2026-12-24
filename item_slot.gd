@@ -40,17 +40,31 @@ const ITEM_COLORS = {
 var slot_index: int = 0
 var slot_type: SlotType = SlotType.INVENTORY
 
+const UI = "res://assets/ui_assets/4x_ready_to_use/04_quickslots/"
+
 var _style: StyleBoxFlat
 var _icon: ColorRect
 var _count_label: Label
 var _cooldown_overlay: ColorRect
+var _quickslot_bg: TextureRect
+var _quickslot_number: TextureRect
+var _quickslot_selected: bool = false
 
 func _ready():
-	_style = StyleBoxFlat.new()
-	_style.bg_color = Color(0.08, 0.08, 0.08)
-	_style.set_border_width_all(2)
-	_style.border_color = Color(0.45, 0.45, 0.45)
-	add_theme_stylebox_override("panel", _style)
+	if slot_type == SlotType.QUICKSLOT:
+		# Real art background instead of the flat-color inventory look —
+		# normal/hover/selected swapped in directly, no StyleBoxFlat at all.
+		_quickslot_bg = TextureRect.new()
+		_quickslot_bg.texture = load(UI + "slot_normal.png")
+		_quickslot_bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+		_quickslot_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(_quickslot_bg)
+	else:
+		_style = StyleBoxFlat.new()
+		_style.bg_color = Color(0.08, 0.08, 0.08)
+		_style.set_border_width_all(2)
+		_style.border_color = Color(0.45, 0.45, 0.45)
+		add_theme_stylebox_override("panel", _style)
 
 	_icon = ColorRect.new()
 	_icon.anchor_left = 0.15
@@ -79,13 +93,12 @@ func _ready():
 		gui_input.connect(_on_quickslot_gui_input)
 		mouse_entered.connect(_on_quickslot_mouse_entered)
 		mouse_exited.connect(_on_quickslot_mouse_exited)
-		var key_hint = Label.new()
-		key_hint.text = str((slot_index + 1) % 10)
-		key_hint.position = Vector2(3, 1)
-		key_hint.add_theme_font_size_override("font_size", 8)
-		key_hint.add_theme_color_override("font_color", Color(0.6, 0.6, 0.65))
-		key_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		add_child(key_hint)
+
+		_quickslot_number = TextureRect.new()
+		_quickslot_number.texture = load(UI + "numbers/number_%d.png" % ((slot_index + 1) % 10))
+		_quickslot_number.set_anchors_preset(Control.PRESET_FULL_RECT)
+		_quickslot_number.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(_quickslot_number)
 
 		_cooldown_overlay = ColorRect.new()
 		_cooldown_overlay.color = Color(0, 0, 0, 0.65)
@@ -119,10 +132,12 @@ func _on_mouse_exited() -> void:
 # gets pressed, instead of only supporting inventory-to-quickslot assignment.
 func _on_quickslot_mouse_entered() -> void:
 	HUD.hovered_quickslot_slot = slot_index
+	_quickslot_bg.texture = load(UI + "slot_hover.png")
 
 func _on_quickslot_mouse_exited() -> void:
 	if HUD.hovered_quickslot_slot == slot_index:
 		HUD.hovered_quickslot_slot = -1
+	_quickslot_bg.texture = load(UI + ("slot_selected.png" if _quickslot_selected else "slot_normal.png"))
 
 func set_cooldown_ratio(ratio: float) -> void:
 	if _cooldown_overlay == null:
@@ -135,7 +150,12 @@ func set_cooldown_ratio(ratio: float) -> void:
 		_cooldown_overlay.offset_top = -size.y * ratio
 
 func set_selected(selected: bool) -> void:
-	_style.border_color = Color(1, 1, 0) if selected else Color(0.45, 0.45, 0.45)
+	if slot_type == SlotType.QUICKSLOT:
+		_quickslot_selected = selected
+		_quickslot_bg.texture = load(UI + ("slot_selected.png" if selected else "slot_normal.png"))
+		_quickslot_number.texture = load(UI + "numbers/number_%d%s.png" % [(slot_index + 1) % 10, "_selected" if selected else ""])
+	else:
+		_style.border_color = Color(1, 1, 0) if selected else Color(0.45, 0.45, 0.45)
 
 func refresh() -> void:
 	var data = _get_slot_data()

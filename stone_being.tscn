@@ -1,6 +1,7 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://stone_being.gd" id="1_stone"]
+[ext_resource type="Texture2D" path="res://assets/cave_rock_face_34x48.png" id="2_rockface"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_stone"]
 size = Vector2(32, 48)
@@ -14,6 +15,7 @@ script = ExtResource("1_stone")
 shape = SubResource("RectangleShape2D_stone")
 
 [node name="ColorRect" type="ColorRect" parent="."]
+visible = false
 anchors_preset = 8
 anchor_left = 0.5
 anchor_top = 0.5
@@ -26,3 +28,6 @@ offset_bottom = 24.0
 grow_horizontal = 2
 grow_vertical = 2
 color = Color(0.4, 0.4, 0.42, 1)
+
+[node name="Sprite2D" type="Sprite2D" parent="."]
+texture = ExtResource("2_rockface")

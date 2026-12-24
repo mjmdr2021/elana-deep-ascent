@@ -5,9 +5,48 @@ signal dialogue_finished
 const ItemSlot = preload("res://item_slot.gd")
 const MonsterData = preload("res://monster_data.gd")
 const ITEM_USE_COOLDOWN = 3
+# World px shown per side of the minimap's zoomed-in view, centered on Elana —
+# see _update_minimap(). Tune this one number to zoom in/out further.
+const MINIMAP_ZOOM_WORLD_SPAN: float = 550.0
 
-var hp_fill: ColorRect
-var hp_bg: ColorRect
+# Real UI art pack (bottom bar) — see assets/ui_assets/layout.txt for the
+# original 1920x1080 reference positions these were measured against. Using
+# the 4x_ready_to_use set directly: those files are already sized 1:1 against
+# that reference resolution, no scale factor needed.
+const UI = "res://assets/ui_assets/4x_ready_to_use/"
+var _ui_tex_cache: Dictionary = {}
+
+func _ui_tex(path: String) -> Texture2D:
+	if not _ui_tex_cache.has(path):
+		_ui_tex_cache[path] = load(UI + path)
+	return _ui_tex_cache[path]
+
+# A Godot-native TextureButton (handles normal/hover/pressed on its own) with
+# a small key-letter graphic layered on top, mouse-transparent so clicks
+# still reach the button beneath it.
+func _make_textured_button(normal_path: String, hover_path: String, pressed_path: String, key_path: String) -> TextureButton:
+	var btn = TextureButton.new()
+	# TextureButton is focusable by default, and Space is Godot's built-in
+	# alternate "ui_accept" key — without this, clicking the button leaves it
+	# focused, and the next Space press (jump) re-fires it.
+	btn.focus_mode = Control.FOCUS_NONE
+	btn.texture_normal = _ui_tex(normal_path)
+	btn.texture_hover = _ui_tex(hover_path)
+	btn.texture_pressed = _ui_tex(pressed_path)
+	btn.ignore_texture_size = true
+	btn.stretch_mode = TextureButton.STRETCH_KEEP
+	btn.custom_minimum_size = btn.texture_normal.get_size()
+	if key_path != "":
+		var key_icon = TextureRect.new()
+		key_icon.texture = _ui_tex(key_path)
+		key_icon.set_anchors_preset(Control.PRESET_FULL_RECT)
+		key_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		btn.add_child(key_icon)
+	return btn
+
+var hp_fill: TextureProgressBar
+var hp_bg: TextureRect
+var _hp_fill_tip: TextureRect
 # Persistent top-of-screen boss HP bar — separate from any floating HPBar a
 # boss scene draws above itself (e.g. hollowfang.gd's own), only visible
 # while a "bosses"-group member is actually in the scene and alive.
@@ -28,8 +67,16 @@ var item_monster_dex_open = false
 var herb_ore_dex_open = false
 var _item_monster_dex_overlay: ColorRect
 var _herb_ore_dex_overlay: ColorRect
-var _item_monster_dex_list: VBoxContainer
-var _herb_ore_dex_list: VBoxContainer
+var _item_monster_dex_elements: Dictionary = {}
+var _item_monster_dex_entries_all: Array = []
+var _item_monster_dex_entries: Array = []
+var _item_monster_dex_page: int = 0
+var _item_monster_dex_category: String = "item"
+var _herb_ore_dex_elements: Dictionary = {}
+var _herb_ore_dex_entries_all: Array = []
+var _herb_ore_dex_entries: Array = []
+var _herb_ore_dex_page: int = 0
+var _herb_ore_dex_category: String = "herb"
 
 var _death_screen_active: bool = false
 var _dialogue_layer: CanvasLayer
@@ -103,36 +150,55 @@ var _glint_node_buttons: Dictionary = {}
 var _glint_line_drawer = null
 var _glint_last_sp: int = -1
 var _herb_indicator: Control
-var _herb_icon: ColorRect
-var _herb_bar_bg: ColorRect
-var _herb_bar_fill: ColorRect
+var _herb_icon: TextureRect
+var _herb_bar_fill: TextureProgressBar
 var _ore_indicator: Control
-var _ore_icon: ColorRect
-var _ore_bar_bg: ColorRect
-var _ore_bar_fill: ColorRect
-var _xp_bg: ColorRect
-var _xp_fill: ColorRect
-var _shield_bg: ColorRect
-var _shield_fill: ColorRect
-var _last_stand_box: Panel = null
+var _ore_icon: TextureRect
+var _ore_bar_fill: TextureProgressBar
+var _xp_bg: TextureRect
+var _xp_fill: TextureProgressBar
+var _xp_fill_tip: TextureRect
+var _shield_bg: TextureRect
+var _shield_fill: TextureProgressBar
+var _shield_fill_tip: TextureRect
+var _last_stand_box: Control = null
 var _last_stand_label: Label = null
-var _last_stand_style: StyleBoxFlat = null
-var _hollowscale_box: Panel = null
+var _last_stand_style: TextureRect = null
+var _hollowscale_box: Control = null
 var _hollowscale_label: Label = null
-var _hollowscale_style: StyleBoxFlat = null
-var _danger_sense_box: Panel = null
+var _hollowscale_style: TextureRect = null
+var _danger_sense_box: Control = null
 var _danger_sense_label: Label = null
-var _danger_sense_style: StyleBoxFlat = null
+var _danger_sense_style: TextureRect = null
 var _depth_label: Label = null
-var _char_toggle_btn: Button = null
-var _glint_toggle_btn: Button = null
-var _skill_toggle_btn: Button = null
-var _inv_toggle_btn: Button = null
-var _glint_toggle_style: StyleBoxFlat = null
-var _skill_toggle_style: StyleBoxFlat = null
+var _minimap_panel: Control = null
+var _minimap_label: Label = null
+var _minimap_texture_rect: TextureRect = null
+var _minimap_dot: TextureRect = null
+var _minimap_fog_node: Node = null
+var _minimap_moleman_icons: Array = []
+var _minimap_ritual_icons: Array = []
+
+var full_map_open: bool = false
+var _full_map_overlay: ColorRect = null
+var _full_map_box: Control = null
+var _full_map_texture_rect: TextureRect = null
+var _full_map_dot: ColorRect = null
+var _full_map_moleman_icons: Array = []
+var _full_map_ritual_icons: Array = []
+var _full_map_pan_offset: Vector2 = Vector2.ZERO
+var _full_map_zoom_span: float = 900.0
+var _full_map_dragging: bool = false
+var _full_map_last_mouse: Vector2 = Vector2.ZERO
+var _char_toggle_btn: TextureButton = null
+var _glint_toggle_btn: TextureButton = null
+var _skill_toggle_btn: TextureButton = null
+var _inv_toggle_btn: TextureButton = null
 var _stack_labels: Dictionary = {}
 var _hp_text: Label = null
 var _sp_badge: Label = null
+var _sp_badge_bg: TextureRect = null
+var _dev_toggle_canvas: CanvasLayer = null
 var _level_label: Label = null
 var _herb_time_label: Label = null
 var _herb_name_label: Label = null
@@ -190,6 +256,7 @@ func _ready():
 	_setup_glint_skill_tree()
 	_setup_item_monster_dex()
 	_setup_herb_ore_dex()
+	_setup_full_map()
 	_setup_options()
 	_setup_danger_sense_overlay()
 	_setup_dialogue_box()
@@ -575,47 +642,84 @@ func _make_toggle_button(text: String, pos: Vector2, callback: Callable) -> Butt
 
 # Builds a small bottom-HUD ability indicator (locked/cooldown/ready-pulse box).
 # offset_left positions it; each box is 48px wide, same row as the others.
-func _make_cooldown_box(offset_left: float) -> Dictionary:
-	var style = StyleBoxFlat.new()
-	style.bg_color = Color(0.06, 0.06, 0.08)
-	style.set_border_width_all(2)
-	style.border_color = Color(0.3, 0.3, 0.3)
-	var box = Panel.new()
-	box.add_theme_stylebox_override("panel", style)
+# Frame (static) + TextureProgressBar fill (native left-to-right reveal,
+# driven by .value/.max_value instead of manually resizing a ColorRect) + a
+# small bright "tip" sprite repositioned every frame at the fill's current
+# leading edge. `fill_inset` is the fill texture's own top-left offset
+# relative to the frame's top-left (all three of these bars use the same
+# 4,4 inset between their frame art and fill art).
+func _make_bar(empty_path: String, fill_path: String, tip_path: String) -> Dictionary:
+	var bg = TextureRect.new()
+	bg.texture = _ui_tex(empty_path)
+	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	bg.stretch_mode = TextureRect.STRETCH_SCALE
+
+	var fill = TextureProgressBar.new()
+	fill.texture_progress = _ui_tex(fill_path)
+	fill.fill_mode = TextureProgressBar.FILL_LEFT_TO_RIGHT
+	fill.min_value = 0.0
+	fill.max_value = 1.0
+	fill.step = 0.001
+	fill.position = Vector2(4, 4)
+	fill.size = fill.texture_progress.get_size()
+	fill.nine_patch_stretch = false
+	bg.add_child(fill)
+
+	var tip = TextureRect.new()
+	tip.texture = _ui_tex(tip_path)
+	tip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bg.add_child(tip)
+
+	return {"bg": bg, "fill": fill, "tip": tip}
+
+# Repositions a bar's tip sprite at the fill's current leading (right) edge —
+# called every frame alongside whatever sets fill.value.
+func _update_bar_tip(fill: TextureProgressBar, tip: TextureRect) -> void:
+	var ratio: float = fill.value / fill.max_value if fill.max_value > 0.0 else 0.0
+	tip.position = fill.position + Vector2(fill.size.x * ratio - tip.texture.get_size().x, 0)
+	tip.visible = ratio > 0.0
+
+func _make_cooldown_box(offset_left: float, prefix: String) -> Dictionary:
+	var box = Control.new()
 	box.anchor_left = 0.5
 	box.anchor_right = 0.5
 	box.offset_left = offset_left
 	box.offset_top = 106
 	box.offset_right = offset_left + 48
 	box.offset_bottom = 154
+
+	var icon = TextureRect.new()
+	icon.texture = _ui_tex("03_abilities/%s_locked.png" % prefix)
+	icon.set_anchors_preset(Control.PRESET_FULL_RECT)
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(icon)
+
+	# Countdown-seconds overlay only — the art itself already has the
+	# ability's own lettering/READY text baked in for the other two states.
 	var label = Label.new()
 	label.set_anchors_preset(Control.PRESET_FULL_RECT)
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	label.add_theme_font_size_override("font_size", 9)
-	label.add_theme_color_override("font_color", Color.WHITE)
+	label.add_theme_font_size_override("font_size", 13)
+	label.add_theme_color_override("font_color", Color(0.9, 0.9, 0.9))
+	label.add_theme_color_override("font_outline_color", Color.BLACK)
+	label.add_theme_constant_override("outline_size", 3)
 	box.add_child(label)
-	return {"box": box, "label": label, "style": style}
+	return {"box": box, "label": label, "style": icon}
 
 # Refreshes a cooldown box into one of 3 states: locked, counting down, or a
-# pulsing "ready" glow. `ready_color` doubles as the border/font/pulse color.
-func _update_cooldown_box(style: StyleBoxFlat, label: Label, prefix: String, unlocked: bool, cooldown: float, ready_color: Color, ready_bg: Color) -> void:
+# 2-frame pulsing "ready" glow (ready_1/ready_2 alternate on a timer).
+func _update_cooldown_box(icon: TextureRect, label: Label, prefix: String, unlocked: bool, cooldown: float) -> void:
 	if not unlocked:
-		style.border_color = Color(0.2, 0.2, 0.22)
-		style.bg_color = Color(0.06, 0.06, 0.08)
-		label.text = prefix
-		label.add_theme_color_override("font_color", Color(0.32, 0.32, 0.36))
+		icon.texture = _ui_tex("03_abilities/%s_locked.png" % prefix)
+		label.text = ""
 	elif cooldown <= 0.0:
-		var pulse = 0.75 + 0.25 * sin(Time.get_ticks_msec() / 200.0)
-		style.border_color = Color(ready_color.r, ready_color.g, ready_color.b, pulse)
-		style.bg_color = ready_bg
-		label.text = "%s\nREADY" % prefix
-		label.add_theme_color_override("font_color", ready_color)
+		var frame = "1" if int(Time.get_ticks_msec() / 400) % 2 == 0 else "2"
+		icon.texture = _ui_tex("03_abilities/%s_ready_%s.png" % [prefix, frame])
+		label.text = ""
 	else:
-		style.border_color = Color(0.3, 0.3, 0.3)
-		style.bg_color = Color(0.06, 0.06, 0.08)
-		label.text = "%s\n%ds" % [prefix, int(ceil(cooldown))]
-		label.add_theme_color_override("font_color", Color(0.65, 0.65, 0.65))
+		icon.texture = _ui_tex("03_abilities/%s_cooldown.png" % prefix)
+		label.text = "%d" % int(ceil(cooldown))
 
 func _update_toggle_button_glow(style: StyleBoxFlat, lit: bool) -> void:
 	if lit:
@@ -626,11 +730,22 @@ func _update_toggle_button_glow(style: StyleBoxFlat, lit: bool) -> void:
 		style.border_color = Color(0.32, 0.32, 0.44)
 		style.set_border_width_all(1)
 
+# Same idea as _update_toggle_button_glow() but for the textured M/V/H/C/G/K/I
+# buttons — no StyleBoxFlat border to pulse anymore, so this tints the
+# button's own modulate toward gold instead.
+func _update_button_modulate_glow(btn: CanvasItem, lit: bool) -> void:
+	if lit:
+		var pulse = 0.75 + 0.25 * sin(Time.get_ticks_msec() / 200.0)
+		btn.modulate = Color(1.0, 0.92, 0.55).lerp(Color.WHITE, 1.0 - pulse)
+	else:
+		btn.modulate = Color.WHITE
+
 func _setup_toggles():
 	var canvas = CanvasLayer.new()
 	canvas.layer = 10
 	add_child(canvas)
 	_gameplay_layers.append(canvas)
+	_dev_toggle_canvas = canvas
 
 	wall_jump_button = _make_toggle_button(
 		"Wall Jump: ON" if GameData.wall_jump_enabled else "Wall Jump: OFF",
@@ -956,8 +1071,25 @@ func _setup_bottom_hud():
 	add_child(hud_layer)
 	_gameplay_layers.append(hud_layer)
 
-	var panel = ColorRect.new()
-	panel.color = Color(0.1, 0.1, 0.12, 1.0)
+	# Full-width solid backing behind the panel art — panel_background.png is
+	# only 1480px wide (the 220px margins on each side were always empty),
+	# so without this the actual game world shows through there instead of
+	# a clean edge. Barely noticeable while the world was dark; glaring now
+	# that the cave itself reads brown.
+	var full_width_backing = ColorRect.new()
+	full_width_backing.color = Color(0.08, 0.07, 0.07, 1.0)
+	full_width_backing.anchor_left = 0.0
+	full_width_backing.anchor_right = 1.0
+	full_width_backing.anchor_top = 1.0
+	full_width_backing.anchor_bottom = 1.0
+	full_width_backing.offset_top = -panel_height
+	full_width_backing.offset_bottom = 0
+	hud_layer.add_child(full_width_backing)
+
+	var panel = TextureRect.new()
+	panel.texture = _ui_tex("01_panel/panel_background.png")
+	panel.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	panel.stretch_mode = TextureRect.STRETCH_SCALE
 	panel.anchor_left = 0.0
 	panel.anchor_right = 1.0
 	panel.anchor_top = 1.0
@@ -968,26 +1100,88 @@ func _setup_bottom_hud():
 	panel.offset_bottom = 0
 	hud_layer.add_child(panel)
 
-	# Minimap placeholder (bottom-left) with live depth readout
-	var minimap_style = StyleBoxFlat.new()
-	minimap_style.bg_color = Color(0.04, 0.04, 0.06)
-	minimap_style.set_border_width_all(2)
-	minimap_style.border_color = Color(0.3, 0.3, 0.38)
-	var minimap = Panel.new()
-	minimap.add_theme_stylebox_override("panel", minimap_style)
+	# All content below is added to this instead of panel directly — shifts
+	# everything down 2px without shrinking the panel_background art itself
+	# (user explicit: content should move, not the container).
+	var content_layer = Control.new()
+	content_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
+	content_layer.offset_top = 2
+	panel.add_child(content_layer)
+
+	# Minimap (bottom-left) with live depth readout
+	var minimap = Control.new()
 	minimap.offset_left = 6
 	minimap.offset_top = 6
 	minimap.offset_right = 154
 	minimap.offset_bottom = 154
-	panel.add_child(minimap)
-	var minimap_label = Label.new()
-	minimap_label.text = "MINIMAP"
-	minimap_label.set_anchors_preset(Control.PRESET_FULL_RECT)
-	minimap_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	minimap_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	minimap_label.add_theme_font_size_override("font_size", 11)
-	minimap_label.add_theme_color_override("font_color", Color(0.3, 0.3, 0.4))
-	minimap.add_child(minimap_label)
+	minimap.clip_contents = true
+	content_layer.add_child(minimap)
+	_minimap_panel = minimap
+	_minimap_label = Label.new()
+	_minimap_label.text = "MINIMAP"
+	_minimap_label.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_minimap_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_minimap_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_minimap_label.add_theme_font_size_override("font_size", 11)
+	_minimap_label.add_theme_color_override("font_color", Color(0.3, 0.3, 0.4))
+	minimap.add_child(_minimap_label)
+
+	# Live explored-area view, fed by whichever fog_of_war.gd node is in the
+	# current scene (see _update_minimap() in _process) — hidden/falls back
+	# to the "MINIMAP" label above in scenes with no fog of war (e.g. the
+	# practice room, which has no TileMap/fog system at all).
+	_minimap_texture_rect = TextureRect.new()
+	_minimap_texture_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_minimap_texture_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_minimap_texture_rect.stretch_mode = TextureRect.STRETCH_SCALE
+	_minimap_texture_rect.visible = false
+	# Loaded from a .tres resource, not built via ShaderMaterial.new() here --
+	# that exact pattern already hit a real render-thread race elsewhere in
+	# this project (see fog_of_war.gd's own FogOverlay comment: "version_get_
+	# shader: Parameter version is null", spamming every frame) -- a resource
+	# loaded from disk doesn't have it.
+	_minimap_texture_rect.material = preload("res://minimap_mask_material.tres")
+	minimap.add_child(_minimap_texture_rect)
+
+	_minimap_dot = TextureRect.new()
+	_minimap_dot.texture = _ui_tex("02_minimap/player_dot.png")
+	_minimap_dot.size = _minimap_dot.texture.get_size()
+	_minimap_dot.visible = false
+	_minimap_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	minimap.add_child(_minimap_dot)
+
+	# Decorative frame on top (its own art, drawn last so its border shows
+	# over the live map content's edges) — real border, not the old flat
+	# StyleBoxFlat one, so its transparent center lets the map show through.
+	var minimap_frame = TextureRect.new()
+	minimap_frame.texture = _ui_tex("02_minimap/minimap_frame.png")
+	minimap_frame.set_anchors_preset(Control.PRESET_FULL_RECT)
+	minimap_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# Darkened/desaturated — the frame's own wood brown was too close to the
+	# live map's wall-color brown, reading as one solid blob instead of a
+	# frame around content. Dims it back so it recedes behind the map.
+	minimap_frame.modulate = Color(0.45, 0.42, 0.4)
+	minimap_frame.visible = false  # hidden for now to isolate panel_background alone
+	content_layer.add_child(minimap_frame)
+	minimap_frame.offset_left = 6
+	minimap_frame.offset_top = 6
+	minimap_frame.offset_right = 154
+	minimap_frame.offset_bottom = 154
+
+	# Expand arrow under the minimap — opens the same full map the M button
+	# does (the paired expand/collapse art implies "make the minimap bigger",
+	# and the full map screen already IS that bigger view).
+	var expand_btn = TextureButton.new()
+	expand_btn.focus_mode = Control.FOCUS_NONE
+	expand_btn.texture_normal = _ui_tex("02_minimap/arrow_expand.png")
+	expand_btn.texture_hover = _ui_tex("02_minimap/arrow_expand_hover.png")
+	expand_btn.ignore_texture_size = true
+	expand_btn.stretch_mode = TextureButton.STRETCH_KEEP
+	expand_btn.custom_minimum_size = expand_btn.texture_normal.get_size()
+	expand_btn.position = Vector2(56, 162)
+	expand_btn.pressed.connect(_toggle_full_map)
+	content_layer.add_child(expand_btn)
+
 	_depth_label = Label.new()
 	_depth_label.text = "0 m"
 	_depth_label.anchor_left = 0.0
@@ -1003,23 +1197,23 @@ func _setup_bottom_hud():
 
 	# Ability indicators — Last Stand, Hollowscale, Danger Sense, in a row.
 	# Locked/grey until obtained, pulses when ready, counts down on cooldown.
-	var ls = _make_cooldown_box(-298)
+	var ls = _make_cooldown_box(-298, "LS")
 	_last_stand_box = ls["box"]
 	_last_stand_label = ls["label"]
 	_last_stand_style = ls["style"]
-	panel.add_child(_last_stand_box)
+	content_layer.add_child(_last_stand_box)
 
-	var hs = _make_cooldown_box(-246)
+	var hs = _make_cooldown_box(-246, "HS")
 	_hollowscale_box = hs["box"]
 	_hollowscale_label = hs["label"]
 	_hollowscale_style = hs["style"]
-	panel.add_child(_hollowscale_box)
+	content_layer.add_child(_hollowscale_box)
 
-	var ds = _make_cooldown_box(-194)
+	var ds = _make_cooldown_box(-194, "DS")
 	_danger_sense_box = ds["box"]
 	_danger_sense_label = ds["label"]
 	_danger_sense_style = ds["style"]
-	panel.add_child(_danger_sense_box)
+	content_layer.add_child(_danger_sense_box)
 
 	# Right column x — shared by the toggle buttons, the Glint stack counters,
 	# and the SP badge below them, all anchored to the right of the quickslot bar.
@@ -1028,43 +1222,73 @@ func _setup_bottom_hud():
 
 	# Glint stack counters (Overcharge / Combo / Executioner) — moved below the
 	# C/G/S/I toggle buttons (which occupy y=6..62) instead of near the minimap.
-	for entry in [["oc", "Overcharge ×0", 68], ["cb", "Combo ×0", 82], ["ex", "Executioner ×0", 96]]:
+	var stack_box_bg = TextureRect.new()
+	stack_box_bg.texture = _ui_tex("09_stack_labels/stack_box_blank.png")
+	stack_box_bg.anchor_left = 0.5
+	stack_box_bg.anchor_right = 0.5
+	stack_box_bg.offset_left = right_col_x
+	stack_box_bg.offset_top = 64
+	stack_box_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	content_layer.add_child(stack_box_bg)
+
+	for entry in [["oc", "overcharge", 4], ["cb", "combo", 28], ["ex", "executioner", 52]]:
+		var icon = TextureRect.new()
+		icon.texture = _ui_tex("09_stack_labels/label_%s_off.png" % entry[1])
+		icon.position = Vector2(4, entry[2])
+		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		stack_box_bg.add_child(icon)
 		var lbl = Label.new()
-		lbl.text = entry[1]
-		lbl.anchor_left = 0.5
-		lbl.offset_left = right_col_x
-		lbl.offset_top = entry[2]
-		lbl.add_theme_font_size_override("font_size", 10)
+		lbl.text = "×0"
+		lbl.position = Vector2(140, entry[2])
+		lbl.size = Vector2(28, 20)
+		lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		lbl.add_theme_font_size_override("font_size", 11)
 		lbl.add_theme_color_override("font_color", Color(0.35, 0.35, 0.4))
-		panel.add_child(lbl)
-		_stack_labels[entry[0]] = lbl
+		stack_box_bg.add_child(lbl)
+		_stack_labels[entry[0]] = {"icon": icon, "label": lbl}
+
+	_sp_badge_bg = TextureRect.new()
+	_sp_badge_bg.anchor_left = 0.5
+	_sp_badge_bg.anchor_right = 0.5
+	_sp_badge_bg.offset_left = right_col_x
+	_sp_badge_bg.offset_top = 146
+	_sp_badge_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_sp_badge_bg.visible = false
+	content_layer.add_child(_sp_badge_bg)
 
 	_sp_badge = Label.new()
-	_sp_badge.anchor_left = 0.5
-	_sp_badge.offset_left = right_col_x
-	_sp_badge.offset_right = right_col_x + right_col_width
-	_sp_badge.offset_top = 114
+	_sp_badge.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_sp_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_sp_badge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_sp_badge.add_theme_font_size_override("font_size", 10)
 	_sp_badge.add_theme_color_override("font_color", Color(0.95, 0.85, 0.3))
-	_sp_badge.visible = false
-	panel.add_child(_sp_badge)
+	_sp_badge_bg.add_child(_sp_badge)
 
-	# Dictionary toggle buttons (V = Items & Monsters, H = Herbs & Ores),
-	# left of the quickslot bar, mirroring the C/G/S/I row on the right.
+	# Dictionary/map toggle buttons (M = Map, V = Items & Monsters, H = Herbs
+	# & Ores), left of the quickslot bar, mirroring the C/G/S/I row on the right.
 	var left_dex_hbox = HBoxContainer.new()
 	left_dex_hbox.add_theme_constant_override("separation", 6)
 	left_dex_hbox.anchor_left = 0.5
 	left_dex_hbox.offset_right = -total_slots_width / 2.0 - 14
-	left_dex_hbox.offset_left = left_dex_hbox.offset_right - (2 * slot_size + 6)
+	left_dex_hbox.offset_left = left_dex_hbox.offset_right - (3 * slot_size + 12)
 	left_dex_hbox.offset_top = 6
-	panel.add_child(left_dex_hbox)
+	content_layer.add_child(left_dex_hbox)
 
-	var item_monster_dex_btn = GameData.make_styled_button("V", Vector2(slot_size, slot_size), 18)
+	var full_map_btn = _make_textured_button(
+		"05_buttons_left/M_map_normal.png", "05_buttons_left/M_map_hover.png",
+		"05_buttons_left/M_map_pressed.png", "05_buttons_left/keys/key_M.png")
+	full_map_btn.pressed.connect(_toggle_full_map)
+	left_dex_hbox.add_child(full_map_btn)
+
+	var item_monster_dex_btn = _make_textured_button(
+		"05_buttons_left/V_items_monsters_normal.png", "05_buttons_left/V_items_monsters_hover.png",
+		"05_buttons_left/V_items_monsters_pressed.png", "05_buttons_left/keys/key_V.png")
 	item_monster_dex_btn.pressed.connect(_toggle_item_monster_dex)
 	left_dex_hbox.add_child(item_monster_dex_btn)
 
-	var herb_ore_dex_btn = GameData.make_styled_button("H", Vector2(slot_size, slot_size), 18)
+	var herb_ore_dex_btn = _make_textured_button(
+		"05_buttons_left/H_herbs_ores_normal.png", "05_buttons_left/H_herbs_ores_hover.png",
+		"05_buttons_left/H_herbs_ores_pressed.png", "05_buttons_left/keys/key_H.png")
 	herb_ore_dex_btn.pressed.connect(_toggle_herb_ore_dex)
 	left_dex_hbox.add_child(herb_ore_dex_btn)
 
@@ -1073,7 +1297,7 @@ func _setup_bottom_hud():
 	hbox.anchor_left = 0.5
 	hbox.offset_left = -total_slots_width / 2.0
 	hbox.offset_top = 6
-	panel.add_child(hbox)
+	content_layer.add_child(hbox)
 
 	for i in range(num_slots):
 		var slot = ItemSlot.new()
@@ -1090,28 +1314,36 @@ func _setup_bottom_hud():
 	toggle_hbox.anchor_left = 0.5
 	toggle_hbox.offset_left = right_col_x
 	toggle_hbox.offset_top = 6
-	panel.add_child(toggle_hbox)
+	content_layer.add_child(toggle_hbox)
 
-	_char_toggle_btn = GameData.make_styled_button("C", Vector2(slot_size, slot_size), 18)
+	_char_toggle_btn = _make_textured_button(
+		"06_buttons_right/C_character_normal.png", "06_buttons_right/C_character_hover.png",
+		"06_buttons_right/C_character_pressed.png", "06_buttons_right/keys/key_C.png")
 	_char_toggle_btn.pressed.connect(_toggle_character_screen)
 	toggle_hbox.add_child(_char_toggle_btn)
 
-	_glint_toggle_btn = GameData.make_styled_button("G", Vector2(slot_size, slot_size), 18)
+	_glint_toggle_btn = _make_textured_button(
+		"06_buttons_right/G_companion_skills_normal.png", "06_buttons_right/G_companion_skills_hover.png",
+		"06_buttons_right/G_companion_skills_pressed.png", "06_buttons_right/keys/key_G.png")
 	_glint_toggle_btn.pressed.connect(_toggle_glint_skill_tree)
 	toggle_hbox.add_child(_glint_toggle_btn)
-	_glint_toggle_style = _glint_toggle_btn.get_theme_stylebox("normal")
 
-	_skill_toggle_btn = GameData.make_styled_button("S", Vector2(slot_size, slot_size), 18)
+	_skill_toggle_btn = _make_textured_button(
+		"06_buttons_right/K_skill_tree_normal.png", "06_buttons_right/K_skill_tree_hover.png",
+		"06_buttons_right/K_skill_tree_pressed.png", "06_buttons_right/keys/key_K.png")
 	_skill_toggle_btn.pressed.connect(_toggle_skill_tree)
 	toggle_hbox.add_child(_skill_toggle_btn)
-	_skill_toggle_style = _skill_toggle_btn.get_theme_stylebox("normal")
 
-	_inv_toggle_btn = GameData.make_styled_button("I", Vector2(slot_size, slot_size), 18)
+	_inv_toggle_btn = _make_textured_button(
+		"06_buttons_right/I_inventory_normal.png", "06_buttons_right/I_inventory_hover.png",
+		"06_buttons_right/I_inventory_pressed.png", "06_buttons_right/keys/key_I.png")
 	_inv_toggle_btn.pressed.connect(_toggle_inventory)
 	toggle_hbox.add_child(_inv_toggle_btn)
 
-	hp_bg = ColorRect.new()
-	hp_bg.color = Color(0.3, 0.08, 0.08)
+	var hp_bar = _make_bar("07_hp_bar/hp_empty.png", "07_hp_bar/hp_fill.png", "07_hp_bar/hp_fill_tip.png")
+	hp_bg = hp_bar["bg"]
+	hp_fill = hp_bar["fill"]
+	_hp_fill_tip = hp_bar["tip"]
 	hp_bg.anchor_left = 0.5
 	hp_bg.anchor_right = 0.5
 	hp_bg.anchor_top = 0.0
@@ -1120,11 +1352,7 @@ func _setup_bottom_hud():
 	hp_bg.offset_right = total_slots_width / 2.0
 	hp_bg.offset_top = 70
 	hp_bg.offset_bottom = 88
-	panel.add_child(hp_bg)
-
-	hp_fill = ColorRect.new()
-	hp_fill.color = Color(0.15, 0.75, 0.15)
-	hp_bg.add_child(hp_fill)
+	content_layer.add_child(hp_bg)
 
 	_hp_text = Label.new()
 	_hp_text.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -1132,10 +1360,19 @@ func _setup_bottom_hud():
 	_hp_text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_hp_text.add_theme_font_size_override("font_size", 10)
 	_hp_text.add_theme_color_override("font_color", Color.WHITE)
+	_hp_text.add_theme_color_override("font_outline_color", Color.BLACK)
+	_hp_text.add_theme_constant_override("outline_size", 2)
 	hp_bg.add_child(_hp_text)
 
-	_shield_bg = ColorRect.new()
-	_shield_bg.color = Color(0.18, 0.14, 0.04)
+	# Uses the glint_hp_* art (not glint_shield_*) — that's the one slot
+	# layout.txt actually gives a position for at this Y, even though our own
+	# variable here tracks GameData.passive_shield_hp, not Glint's HP. The
+	# glint_shield_* set is still in the asset pack unused if that mapping's
+	# wrong and you meant it for something else.
+	var shield_bar = _make_bar("08_glint_bar/glint_hp_empty.png", "08_glint_bar/glint_hp_fill.png", "08_glint_bar/glint_hp_fill_tip.png")
+	_shield_bg = shield_bar["bg"]
+	_shield_fill = shield_bar["fill"]
+	_shield_fill_tip = shield_bar["tip"]
 	_shield_bg.anchor_left = 0.5
 	_shield_bg.anchor_right = 0.5
 	_shield_bg.anchor_top = 0.0
@@ -1143,36 +1380,39 @@ func _setup_bottom_hud():
 	_shield_bg.offset_left = -total_slots_width / 2.0
 	_shield_bg.offset_right = total_slots_width / 2.0
 	_shield_bg.offset_top = 92
-	_shield_bg.offset_bottom = 101
-	panel.add_child(_shield_bg)
+	_shield_bg.offset_bottom = 104
+	content_layer.add_child(_shield_bg)
 
-	_shield_fill = ColorRect.new()
-	_shield_fill.color = Color(0.95, 0.82, 0.15)
-	_shield_bg.add_child(_shield_fill)
-
-	_xp_bg = ColorRect.new()
-	_xp_bg.color = Color(0.08, 0.06, 0.12)
+	var xp_bar = _make_bar("13_xp_bar/xp_empty.png", "13_xp_bar/xp_fill.png", "13_xp_bar/xp_fill_tip.png")
+	_xp_bg = xp_bar["bg"]
+	_xp_fill = xp_bar["fill"]
+	_xp_fill_tip = xp_bar["tip"]
+	_xp_fill.position = Vector2(0, 0)
 	_xp_bg.anchor_left = 0.0
 	_xp_bg.anchor_right = 1.0
 	_xp_bg.anchor_top = 1.0
 	_xp_bg.anchor_bottom = 1.0
-	_xp_bg.offset_top = -6
+	_xp_bg.offset_top = -8
 	_xp_bg.offset_bottom = 0
 	hud_layer.add_child(_xp_bg)
 
-	_xp_fill = ColorRect.new()
-	_xp_fill.color = Color(0.55, 0.25, 0.85)
-	_xp_bg.add_child(_xp_fill)
+	var level_tag_bg = TextureRect.new()
+	level_tag_bg.texture = _ui_tex("14_level_label/level_tag_lv.png")
+	level_tag_bg.anchor_top = 1.0
+	level_tag_bg.anchor_bottom = 1.0
+	level_tag_bg.offset_left = 6
+	level_tag_bg.offset_top = -36
+	level_tag_bg.offset_bottom = -8
+	hud_layer.add_child(level_tag_bg)
 
 	_level_label = Label.new()
-	_level_label.anchor_top = 1.0
-	_level_label.anchor_bottom = 1.0
-	_level_label.offset_left = 6
-	_level_label.offset_top = -26
-	_level_label.offset_bottom = -8
-	_level_label.add_theme_font_size_override("font_size", 11)
-	_level_label.add_theme_color_override("font_color", Color(0.8, 0.6, 1.0))
-	hud_layer.add_child(_level_label)
+	_level_label.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_level_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_level_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_level_label.offset_right = -8
+	_level_label.add_theme_font_size_override("font_size", 13)
+	_level_label.add_theme_color_override("font_color", Color(0.95, 0.9, 1.0))
+	level_tag_bg.add_child(_level_label)
 
 	_herb_indicator = Control.new()
 	_herb_indicator.anchor_left = 1.0
@@ -1181,24 +1421,26 @@ func _setup_bottom_hud():
 	_herb_indicator.anchor_bottom = 1.0
 	_herb_indicator.offset_left = -120
 	_herb_indicator.offset_right = -66
-	panel.add_child(_herb_indicator)
+	content_layer.add_child(_herb_indicator)
 
-	_herb_bar_bg = ColorRect.new()
-	_herb_bar_bg.color = Color(0.12, 0.12, 0.15)
-	_herb_bar_bg.anchor_left = 0.0
-	_herb_bar_bg.anchor_right = 1.0
-	_herb_bar_bg.offset_top = 4
-	_herb_bar_bg.offset_bottom = 96
-	_herb_indicator.add_child(_herb_bar_bg)
+	var herb_frame = TextureRect.new()
+	herb_frame.texture = _ui_tex("11_herb_indicator/herb_frame.png")
+	herb_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_herb_indicator.add_child(herb_frame)
 
-	_herb_bar_fill = ColorRect.new()
-	_herb_bar_bg.add_child(_herb_bar_fill)
+	_herb_bar_fill = TextureProgressBar.new()
+	_herb_bar_fill.texture_progress = _ui_tex("11_herb_indicator/herb_fill.png")
+	_herb_bar_fill.fill_mode = TextureProgressBar.FILL_BOTTOM_TO_TOP
+	_herb_bar_fill.min_value = 0.0
+	_herb_bar_fill.max_value = 1.0
+	_herb_bar_fill.step = 0.001
+	_herb_bar_fill.position = Vector2(4, 40)
+	_herb_bar_fill.size = _herb_bar_fill.texture_progress.get_size()
+	_herb_indicator.add_child(_herb_bar_fill)
 
-	_herb_icon = ColorRect.new()
-	_herb_icon.anchor_left = 0.0
-	_herb_icon.anchor_right = 1.0
-	_herb_icon.offset_top = 100
-	_herb_icon.offset_bottom = 120
+	_herb_icon = TextureRect.new()
+	_herb_icon.texture = _ui_tex("11_herb_indicator/herb_icon_empty.png")
+	_herb_icon.position = Vector2(16, 92)
 	_herb_icon.mouse_filter = Control.MOUSE_FILTER_STOP
 	_herb_icon.gui_input.connect(_on_herb_icon_input)
 	_herb_indicator.add_child(_herb_icon)
@@ -1213,22 +1455,26 @@ func _setup_bottom_hud():
 	_ore_indicator.anchor_bottom = 1.0
 	_ore_indicator.offset_left = -60
 	_ore_indicator.offset_right = -6
-	panel.add_child(_ore_indicator)
+	content_layer.add_child(_ore_indicator)
 
-	_ore_bar_bg = ColorRect.new()
-	_ore_bar_bg.color = Color(0.12, 0.12, 0.15)
-	_ore_bar_bg.anchor_left = 0.0
-	_ore_bar_bg.anchor_right = 1.0
-	_ore_bar_bg.offset_top = 4
-	_ore_bar_bg.offset_bottom = 96
-	_ore_indicator.add_child(_ore_bar_bg)
+	var ore_frame = TextureRect.new()
+	ore_frame.texture = _ui_tex("12_ore_indicator/ore_frame.png")
+	ore_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ore_indicator.add_child(ore_frame)
 
-	_ore_bar_fill = ColorRect.new()
-	_ore_bar_bg.add_child(_ore_bar_fill)
+	_ore_bar_fill = TextureProgressBar.new()
+	_ore_bar_fill.texture_progress = _ui_tex("12_ore_indicator/ore_fill.png")
+	_ore_bar_fill.fill_mode = TextureProgressBar.FILL_BOTTOM_TO_TOP
+	_ore_bar_fill.min_value = 0.0
+	_ore_bar_fill.max_value = 1.0
+	_ore_bar_fill.step = 0.001
+	_ore_bar_fill.position = Vector2(4, 24)
+	_ore_bar_fill.size = _ore_bar_fill.texture_progress.get_size()
+	_ore_indicator.add_child(_ore_bar_fill)
 
-	_ore_icon = ColorRect.new()
-	_ore_icon.anchor_left = 0.0
-	_ore_icon.anchor_right = 1.0
+	_ore_icon = TextureRect.new()
+	_ore_icon.texture = _ui_tex("12_ore_indicator/ore_icon_empty.png")
+	_ore_icon.position = Vector2(16, 92)
 	_ore_icon.offset_top = 100
 	_ore_icon.offset_bottom = 120
 	_ore_icon.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -1304,6 +1550,93 @@ func _update_boss_hp_bar() -> void:
 	if _boss_hp_bg.size.x > 0:
 		var ratio = clamp(float(_current_boss.hp) / float(_current_boss.max_hp), 0.0, 1.0)
 		_boss_hp_fill.size = Vector2(_boss_hp_bg.size.x * ratio, _boss_hp_bg.size.y)
+
+# Maps a world position into 0..1 "view-fraction" space for a square window
+# of view_span_world world-px centered on view_center_world — shared by the
+# minimap (centered on Elana, fixed zoom span) and the full map (centered on
+# the room, span = the whole world_rect), and by both the position dot and
+# the Moleman/Ritual Node markers. Can return outside 0..1 — caller decides
+# whether that means "hide it" (markers) or gets clamped (the dot).
+func _world_to_view_frac(world_pos: Vector2, view_center_world: Vector2, view_span_world: Vector2) -> Vector2:
+	return (world_pos - view_center_world) / view_span_world + Vector2(0.5, 0.5)
+
+# Shared by the minimap and full map — keeps `pool` (a plain Array of
+# ColorRect) sized to match however many of `group_name` currently exist,
+# positions each one via _world_to_view_frac(), and hides any marker that
+# falls outside the current view window (relevant for the minimap's own
+# zoomed, Elana-centered window; never trips on the full map, whose window
+# always covers the entire room).
+func _update_group_markers(pool: Array, group_name: String, color: Color, container: Control,
+		box_size: Vector2, view_center_world: Vector2, view_span_world: Vector2) -> void:
+	var nodes = get_tree().get_nodes_in_group(group_name)
+	while pool.size() < nodes.size():
+		var icon = ColorRect.new()
+		icon.size = Vector2(6, 6)
+		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		container.add_child(icon)
+		pool.append(icon)
+	for i in pool.size():
+		var icon: ColorRect = pool[i]
+		if i >= nodes.size() or not is_instance_valid(nodes[i]):
+			icon.visible = false
+			continue
+		# Never on still-fogged ground, even if it's technically within the
+		# current view window — a Moleman/Ritual Node you haven't actually
+		# walked near yet shouldn't show up as a free spoiler.
+		if _minimap_fog_node == null or not _minimap_fog_node.is_world_pos_explored(nodes[i].global_position):
+			icon.visible = false
+			continue
+		var frac := _world_to_view_frac(nodes[i].global_position, view_center_world, view_span_world)
+		if frac.x < 0.0 or frac.x > 1.0 or frac.y < 0.0 or frac.y > 1.0:
+			icon.visible = false
+			continue
+		icon.visible = true
+		icon.color = color
+		icon.position = frac * box_size - icon.size / 2.0
+
+const MOLEMAN_MARKER_COLOR: Color = Color(0.8, 0.55, 0.25)
+const RITUAL_NODE_MARKER_COLOR: Color = Color(1.0, 0.95, 0.5)
+
+# Current room's explored-area overview, read straight from whichever
+# fog_of_war.gd node is in the current scene — see that script's own
+# get_minimap_texture()/get_world_rect(). Falls back to the plain "MINIMAP"
+# label in any scene without one (no TileMap/fog system, e.g. practice room).
+func _update_minimap() -> void:
+	if _minimap_fog_node == null or not is_instance_valid(_minimap_fog_node):
+		_minimap_fog_node = get_tree().get_first_node_in_group("fog_of_war")
+	var elana = get_tree().get_first_node_in_group("player")
+	if _minimap_fog_node == null or elana == null:
+		_minimap_label.visible = true
+		_minimap_texture_rect.visible = false
+		_minimap_dot.visible = false
+		for icon in _minimap_moleman_icons: icon.visible = false
+		for icon in _minimap_ritual_icons: icon.visible = false
+		return
+	_minimap_label.visible = false
+	_minimap_texture_rect.visible = true
+	_minimap_dot.visible = true
+	_minimap_texture_rect.texture = _minimap_fog_node.get_minimap_texture()
+	var world_rect: Rect2 = _minimap_fog_node.get_world_rect()
+	var frac: Vector2 = (elana.global_position - world_rect.position) / world_rect.size
+	frac = frac.clamp(Vector2.ZERO, Vector2.ONE)
+	var mat: ShaderMaterial = _minimap_texture_rect.material
+	mat.set_shader_parameter("view_center", frac)
+	# Equal WORLD-space span on both axes (not an equal UV fraction of each —
+	# see the shader's own comment) so the sampled window is a true square
+	# regardless of the room's own aspect ratio.
+	var span_uv := Vector2(MINIMAP_ZOOM_WORLD_SPAN / world_rect.size.x, MINIMAP_ZOOM_WORLD_SPAN / world_rect.size.y)
+	mat.set_shader_parameter("view_span", span_uv)
+	mat.set_shader_parameter("terrain_tex", _minimap_fog_node.get_terrain_texture())
+	var box_size: Vector2 = _minimap_panel.size
+	_minimap_dot.position = box_size / 2.0 - _minimap_dot.size / 2.0
+	var zoom_span_world := Vector2(MINIMAP_ZOOM_WORLD_SPAN, MINIMAP_ZOOM_WORLD_SPAN)
+	_update_group_markers(_minimap_moleman_icons, "moleman", MOLEMAN_MARKER_COLOR, _minimap_panel,
+		box_size, elana.global_position, zoom_span_world)
+	_update_group_markers(_minimap_ritual_icons, "ritual_node", RITUAL_NODE_MARKER_COLOR, _minimap_panel,
+		box_size, elana.global_position, zoom_span_world)
+
+	if full_map_open:
+		_update_full_map(elana, world_rect)
 
 func _make_indicator_label(parent: Control, top: int) -> Label:
 	var lbl = Label.new()
@@ -1838,12 +2171,14 @@ func _refresh_glint_skill_tree() -> void:
 		_glint_line_drawer, GLINT_TREE_PALETTE)
 
 # ── Item/Monster & Herb/Ore dictionaries ("V" / "H") ─────────────────────────
-# Both are a simple scrollable list of icon+name+description rows, built fresh
-# each time the overlay opens (unlike the skill trees, nothing here needs a
-# per-frame refresh — unlock state only changes on a hit/pickup event, not
-# continuously). Locked entries show a dimmed icon and "???" with no text.
+# Book-style: one entry shown per "page" (icon on the left leaf, name+desc on
+# the right leaf, a spine down the middle) with Prev/Next to flip through,
+# instead of one long scrolling list. Entries themselves are still built
+# fresh each time the overlay opens (unlock state only changes on a hit/
+# pickup event, not continuously) and cached in an Array so flipping pages
+# doesn't rebuild anything. Locked entries show a dimmed icon and "???".
 
-func _build_dex_overlay(title_text: String, accent_color: Color, layer_num: int) -> Dictionary:
+func _build_dex_overlay(title_text: String, accent_color: Color, layer_num: int, categories: Array) -> Dictionary:
 	var layer = CanvasLayer.new()
 	layer.layer = layer_num
 	add_child(layer)
@@ -1866,87 +2201,337 @@ func _build_dex_overlay(title_text: String, accent_color: Color, layer_num: int)
 	title.add_theme_color_override("font_color", accent_color)
 	overlay.add_child(title)
 
-	var scroll = ScrollContainer.new()
-	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
-	scroll.offset_left = 16
-	scroll.offset_right = -16
-	scroll.offset_top = 36
-	scroll.offset_bottom = -16
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	overlay.add_child(scroll)
+	# Category tabs — e.g. [["item","Items"], ["monster","Monsters"], ...].
+	# Caller wires each button's .pressed and tracks which category is active;
+	# this just builds the row and hands back the Button per category key.
+	var tabs_hbox = HBoxContainer.new()
+	tabs_hbox.add_theme_constant_override("separation", 6)
+	tabs_hbox.position = Vector2(16, 32)
+	overlay.add_child(tabs_hbox)
+	var tab_buttons: Dictionary = {}
+	for cat in categories:
+		var tab_btn = GameData.make_styled_button(cat[1], Vector2(92, 26), 11)
+		tabs_hbox.add_child(tab_btn)
+		tab_buttons[cat[0]] = tab_btn
 
-	var list = VBoxContainer.new()
-	list.add_theme_constant_override("separation", 10)
-	list.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	scroll.add_child(list)
+	var center = CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	center.offset_top = 64
+	center.offset_bottom = -50
+	overlay.add_child(center)
 
-	return {"overlay": overlay, "list": list}
+	var book_style = StyleBoxFlat.new()
+	book_style.bg_color = Color(0.3, 0.22, 0.14)
+	book_style.set_border_width_all(3)
+	book_style.border_color = Color(0.16, 0.11, 0.06)
+	book_style.set_corner_radius_all(6)
+	var book = PanelContainer.new()
+	book.add_theme_stylebox_override("panel", book_style)
+	book.custom_minimum_size = Vector2(620, 320)
+	center.add_child(book)
 
-func _add_dex_entry(list: VBoxContainer, icon_color: Color, name_text: String, desc_text: String, unlocked: bool) -> void:
-	var row = HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
+	var page_hbox = HBoxContainer.new()
+	page_hbox.add_theme_constant_override("separation", 0)
+	book.add_child(page_hbox)
 
-	var icon = ColorRect.new()
-	icon.custom_minimum_size = Vector2(32, 32)
-	icon.color = icon_color if unlocked else Color(0.25, 0.25, 0.28)
-	row.add_child(icon)
+	var left_page = CenterContainer.new()
+	left_page.custom_minimum_size = Vector2(220, 0)
+	page_hbox.add_child(left_page)
+	var page_icon = ColorRect.new()
+	page_icon.custom_minimum_size = Vector2(96, 96)
+	left_page.add_child(page_icon)
 
-	var text_col = VBoxContainer.new()
-	text_col.add_theme_constant_override("separation", 2)
-	row.add_child(text_col)
+	var spine = ColorRect.new()
+	spine.custom_minimum_size = Vector2(3, 0)
+	spine.color = Color(0.16, 0.11, 0.06)
+	page_hbox.add_child(spine)
 
-	var name_label = Label.new()
-	name_label.text = name_text if unlocked else "???"
-	name_label.add_theme_font_size_override("font_size", 13)
-	name_label.add_theme_color_override("font_color", Color.WHITE if unlocked else Color(0.45, 0.45, 0.48))
-	text_col.add_child(name_label)
+	var right_margin = MarginContainer.new()
+	right_margin.add_theme_constant_override("margin_left", 20)
+	right_margin.add_theme_constant_override("margin_right", 20)
+	right_margin.add_theme_constant_override("margin_top", 20)
+	right_margin.add_theme_constant_override("margin_bottom", 20)
+	right_margin.custom_minimum_size = Vector2(390, 0)
+	page_hbox.add_child(right_margin)
 
-	if unlocked and desc_text != "":
-		var desc_label = Label.new()
-		desc_label.text = desc_text
-		desc_label.add_theme_font_size_override("font_size", 10)
-		desc_label.add_theme_color_override("font_color", Color(0.75, 0.75, 0.78))
-		desc_label.autowrap_mode = TextServer.AUTOWRAP_WORD
-		desc_label.custom_minimum_size = Vector2(900, 0)
-		text_col.add_child(desc_label)
+	var right_vbox = VBoxContainer.new()
+	right_vbox.add_theme_constant_override("separation", 10)
+	right_margin.add_child(right_vbox)
 
-	list.add_child(row)
+	var page_name = Label.new()
+	page_name.add_theme_font_size_override("font_size", 20)
+	page_name.add_theme_color_override("font_color", Color(0.95, 0.9, 0.8))
+	right_vbox.add_child(page_name)
+
+	var page_desc = Label.new()
+	page_desc.add_theme_font_size_override("font_size", 12)
+	page_desc.add_theme_color_override("font_color", Color(0.85, 0.8, 0.7))
+	page_desc.autowrap_mode = TextServer.AUTOWRAP_WORD
+	page_desc.custom_minimum_size = Vector2(350, 0)
+	right_vbox.add_child(page_desc)
+
+	var nav_hbox = HBoxContainer.new()
+	nav_hbox.add_theme_constant_override("separation", 14)
+	nav_hbox.alignment = BoxContainer.ALIGNMENT_CENTER
+	nav_hbox.anchor_left = 0.0
+	nav_hbox.anchor_right = 1.0
+	nav_hbox.anchor_top = 1.0
+	nav_hbox.offset_top = -40
+	nav_hbox.offset_bottom = -8
+	overlay.add_child(nav_hbox)
+
+	var prev_btn = GameData.make_styled_button("< Prev", Vector2(90, 30), 12)
+	nav_hbox.add_child(prev_btn)
+	var page_indicator = Label.new()
+	page_indicator.add_theme_font_size_override("font_size", 13)
+	page_indicator.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	nav_hbox.add_child(page_indicator)
+	var next_btn = GameData.make_styled_button("Next >", Vector2(90, 30), 12)
+	nav_hbox.add_child(next_btn)
+
+	return {
+		"overlay": overlay, "page_icon": page_icon, "page_name": page_name,
+		"page_desc": page_desc, "page_indicator": page_indicator,
+		"prev_btn": prev_btn, "next_btn": next_btn, "tab_buttons": tab_buttons,
+	}
+
+# Tints whichever tab button matches active_category, dims the rest — the
+# only "selected" feedback these tabs need (they're a radio-button group,
+# not real toggle state on the Button itself).
+func _highlight_active_dex_tab(tab_buttons: Dictionary, active_category: String) -> void:
+	for cat_key in tab_buttons.keys():
+		var btn: Button = tab_buttons[cat_key]
+		btn.modulate = Color(1.0, 0.95, 0.6) if cat_key == active_category else Color(0.7, 0.7, 0.7)
+
+func _render_dex_page(elements: Dictionary, entries: Array, page: int) -> void:
+	if entries.is_empty():
+		elements["page_icon"].color = Color(0.2, 0.2, 0.2)
+		elements["page_name"].text = "Nothing here yet"
+		elements["page_desc"].text = ""
+		elements["page_indicator"].text = "0 / 0"
+		return
+	var entry: Dictionary = entries[page]
+	var unlocked: bool = entry["unlocked"]
+	elements["page_icon"].color = entry["icon_color"] if unlocked else Color(0.2, 0.2, 0.2)
+	elements["page_name"].text = entry["name"] if unlocked else "???"
+	elements["page_name"].add_theme_color_override("font_color",
+		Color(0.95, 0.9, 0.8) if unlocked else Color(0.5, 0.48, 0.45))
+	if not unlocked:
+		elements["page_desc"].text = "Not yet discovered."
+	elif entry["desc"] != "":
+		elements["page_desc"].text = entry["desc"]
+	else:
+		elements["page_desc"].text = "No recorded description yet."
+	elements["page_indicator"].text = "%d / %d" % [page + 1, entries.size()]
+
+func _filter_item_monster_dex(category: String) -> void:
+	_item_monster_dex_category = category
+	_item_monster_dex_entries = _item_monster_dex_entries_all.filter(
+		func(e): return e["category"] == category)
+	_item_monster_dex_page = 0
+	_highlight_active_dex_tab(_item_monster_dex_elements["tab_buttons"], category)
+	_render_dex_page(_item_monster_dex_elements, _item_monster_dex_entries, _item_monster_dex_page)
+
+func _filter_herb_ore_dex(category: String) -> void:
+	_herb_ore_dex_category = category
+	_herb_ore_dex_entries = _herb_ore_dex_entries_all.filter(
+		func(e): return e["category"] == category)
+	_herb_ore_dex_page = 0
+	_highlight_active_dex_tab(_herb_ore_dex_elements["tab_buttons"], category)
+	_render_dex_page(_herb_ore_dex_elements, _herb_ore_dex_entries, _herb_ore_dex_page)
 
 func _setup_item_monster_dex() -> void:
-	var built = _build_dex_overlay("ITEMS & MONSTERS", Color(0.85, 0.65, 0.65), 24)
+	var built = _build_dex_overlay("ITEMS & MONSTERS", Color(0.85, 0.65, 0.65), 24, [
+		["item", "Items"], ["monster", "Monsters"], ["boss", "Bosses"],
+		["other", "Others"], ["human", "Humans"],
+	])
 	_item_monster_dex_overlay = built["overlay"]
-	_item_monster_dex_list = built["list"]
+	_item_monster_dex_elements = built
+	for cat_key in built["tab_buttons"].keys():
+		built["tab_buttons"][cat_key].pressed.connect(_filter_item_monster_dex.bind(cat_key))
+	built["prev_btn"].pressed.connect(func():
+		if _item_monster_dex_entries.is_empty(): return
+		_item_monster_dex_page = (_item_monster_dex_page - 1 + _item_monster_dex_entries.size()) % _item_monster_dex_entries.size()
+		_render_dex_page(_item_monster_dex_elements, _item_monster_dex_entries, _item_monster_dex_page))
+	built["next_btn"].pressed.connect(func():
+		if _item_monster_dex_entries.is_empty(): return
+		_item_monster_dex_page = (_item_monster_dex_page + 1) % _item_monster_dex_entries.size()
+		_render_dex_page(_item_monster_dex_elements, _item_monster_dex_entries, _item_monster_dex_page))
 
 func _setup_herb_ore_dex() -> void:
-	var built = _build_dex_overlay("HERBS & ORES", Color(0.65, 0.85, 0.65), 25)
+	var built = _build_dex_overlay("HERBS & ORES", Color(0.65, 0.85, 0.65), 25, [
+		["herb", "Herbs"], ["ore", "Ores"],
+	])
 	_herb_ore_dex_overlay = built["overlay"]
-	_herb_ore_dex_list = built["list"]
+	_herb_ore_dex_elements = built
+	for cat_key in built["tab_buttons"].keys():
+		built["tab_buttons"][cat_key].pressed.connect(_filter_herb_ore_dex.bind(cat_key))
+	built["prev_btn"].pressed.connect(func():
+		if _herb_ore_dex_entries.is_empty(): return
+		_herb_ore_dex_page = (_herb_ore_dex_page - 1 + _herb_ore_dex_entries.size()) % _herb_ore_dex_entries.size()
+		_render_dex_page(_herb_ore_dex_elements, _herb_ore_dex_entries, _herb_ore_dex_page))
+	built["next_btn"].pressed.connect(func():
+		if _herb_ore_dex_entries.is_empty(): return
+		_herb_ore_dex_page = (_herb_ore_dex_page + 1) % _herb_ore_dex_entries.size()
+		_render_dex_page(_herb_ore_dex_elements, _herb_ore_dex_entries, _herb_ore_dex_page))
 
 func _refresh_herb_ore_dex() -> void:
-	for child in _herb_ore_dex_list.get_children():
-		child.queue_free()
+	_herb_ore_dex_entries_all.clear()
 	for item_id in ItemSlot.ITEM_NAMES.keys():
-		if not (item_id.begins_with("herb") or item_id.begins_with("ore")):
+		var category := "herb" if item_id.begins_with("herb") else ("ore" if item_id.begins_with("ore") else "")
+		if category == "":
 			continue
-		var unlocked = GameData.seen_items.has(item_id)
-		_add_dex_entry(_herb_ore_dex_list, ItemSlot.ITEM_COLORS.get(item_id, Color.WHITE),
-			ItemSlot.ITEM_NAMES.get(item_id, item_id), ITEM_DESCRIPTIONS.get(item_id, ""), unlocked)
+		_herb_ore_dex_entries_all.append({
+			"category": category,
+			"icon_color": ItemSlot.ITEM_COLORS.get(item_id, Color.WHITE),
+			"name": ItemSlot.ITEM_NAMES.get(item_id, item_id),
+			"desc": ITEM_DESCRIPTIONS.get(item_id, ""),
+			"unlocked": GameData.seen_items.has(item_id),
+		})
+	_filter_herb_ore_dex(_herb_ore_dex_category)
 
 func _refresh_item_monster_dex() -> void:
-	for child in _item_monster_dex_list.get_children():
-		child.queue_free()
+	_item_monster_dex_entries_all.clear()
 	for item_id in ItemSlot.ITEM_NAMES.keys():
 		if item_id.begins_with("herb") or item_id.begins_with("ore"):
 			continue
-		var unlocked = GameData.seen_items.has(item_id)
-		_add_dex_entry(_item_monster_dex_list, ItemSlot.ITEM_COLORS.get(item_id, Color.WHITE),
-			ItemSlot.ITEM_NAMES.get(item_id, item_id), ITEM_DESCRIPTIONS.get(item_id, ""), unlocked)
+		_item_monster_dex_entries_all.append({
+			"category": "item",
+			"icon_color": ItemSlot.ITEM_COLORS.get(item_id, Color.WHITE),
+			"name": ItemSlot.ITEM_NAMES.get(item_id, item_id),
+			"desc": ITEM_DESCRIPTIONS.get(item_id, ""),
+			"unlocked": GameData.seen_items.has(item_id),
+		})
 	for monster_id in MonsterData.MONSTER_REGISTRY.keys():
 		var entry = MonsterData.MONSTER_REGISTRY[monster_id]
-		var unlocked = GameData.discovered_monsters.has(monster_id)
-		_add_dex_entry(_item_monster_dex_list, Color(0.6, 0.2, 0.2),
-			entry.get("name", "") if entry.get("name", "") != "" else monster_id,
-			entry.get("desc", ""), unlocked)
+		_item_monster_dex_entries_all.append({
+			"category": entry.get("category", "monster"),
+			"icon_color": Color(0.6, 0.2, 0.2),
+			"name": entry.get("name", "") if entry.get("name", "") != "" else monster_id,
+			"desc": entry.get("desc", ""),
+			"unlocked": GameData.discovered_monsters.has(monster_id),
+		})
+	_filter_item_monster_dex(_item_monster_dex_category)
+
+const FULL_MAP_BOX_SIZE: float = 760.0
+# World px per side shown at default zoom (no pan) — bigger than the minimap's
+# own MINIMAP_ZOOM_WORLD_SPAN since this box has far more screen room, but a
+# fixed zoom rather than "always auto-fit the whole room" is what makes
+# dragging around actually reveal anything new instead of just letterboxing.
+const FULL_MAP_ZOOM_WORLD_SPAN: float = 900.0
+
+func _setup_full_map() -> void:
+	var layer = CanvasLayer.new()
+	layer.layer = 26
+	add_child(layer)
+	_gameplay_layers.append(layer)
+
+	_full_map_overlay = ColorRect.new()
+	_full_map_overlay.color = Color(0.08, 0.08, 0.1, 0.88)
+	_full_map_overlay.anchor_left = 0.05
+	_full_map_overlay.anchor_right = 0.95
+	_full_map_overlay.anchor_top = 0.05
+	_full_map_overlay.anchor_bottom = 1.0
+	_full_map_overlay.offset_bottom = -184
+	_full_map_overlay.visible = false
+	layer.add_child(_full_map_overlay)
+
+	var title = Label.new()
+	title.text = "MAP"
+	title.position = Vector2(16, 8)
+	title.add_theme_font_size_override("font_size", 15)
+	title.add_theme_color_override("font_color", Color(0.65, 0.75, 0.85))
+	_full_map_overlay.add_child(title)
+
+	var center = CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_full_map_overlay.add_child(center)
+
+	var box_style = StyleBoxFlat.new()
+	box_style.bg_color = Color(0.04, 0.04, 0.06)
+	box_style.set_border_width_all(2)
+	box_style.border_color = Color(0.3, 0.3, 0.38)
+	_full_map_box = Panel.new()
+	_full_map_box.add_theme_stylebox_override("panel", box_style)
+	_full_map_box.custom_minimum_size = Vector2(FULL_MAP_BOX_SIZE, FULL_MAP_BOX_SIZE)
+	_full_map_box.clip_contents = true
+	_full_map_box.mouse_filter = Control.MOUSE_FILTER_STOP
+	_full_map_box.gui_input.connect(_on_full_map_gui_input)
+	center.add_child(_full_map_box)
+
+	_full_map_texture_rect = TextureRect.new()
+	_full_map_texture_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_full_map_texture_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_full_map_texture_rect.stretch_mode = TextureRect.STRETCH_SCALE
+	_full_map_texture_rect.material = preload("res://fullmap_mask_material.tres")
+	_full_map_box.add_child(_full_map_texture_rect)
+
+	_full_map_dot = ColorRect.new()
+	_full_map_dot.color = Color(0.9, 0.1, 0.1)
+	_full_map_dot.size = Vector2(11, 11)
+	_full_map_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_full_map_box.add_child(_full_map_dot)
+
+# Only called while full_map_open, from _update_minimap() (which already
+# looked up the fog node/world_rect once this frame) — unzoomed, the whole
+# room's world_rect maps onto the box, Elana's dot sits at her real relative
+# position instead of staying fixed at center like the minimap's own dot.
+func _update_full_map(elana: Node, world_rect: Rect2) -> void:
+	_full_map_texture_rect.texture = _minimap_fog_node.get_minimap_texture()
+	var mat: ShaderMaterial = _full_map_texture_rect.material
+	mat.set_shader_parameter("terrain_tex", _minimap_fog_node.get_terrain_texture())
+	var box_size: Vector2 = _full_map_box.size
+	var view_span_world := Vector2(_full_map_zoom_span, _full_map_zoom_span)
+	# Centered on Elana plus whatever she's dragged away from that — clamped
+	# to world_rect so dragging can't wander off into empty void forever.
+	var view_center_world: Vector2 = elana.global_position + _full_map_pan_offset
+	view_center_world.x = clamp(view_center_world.x, world_rect.position.x, world_rect.end.x)
+	view_center_world.y = clamp(view_center_world.y, world_rect.position.y, world_rect.end.y)
+
+	var frac: Vector2 = (view_center_world - world_rect.position) / world_rect.size
+	frac = frac.clamp(Vector2.ZERO, Vector2.ONE)
+	mat.set_shader_parameter("view_center", frac)
+	mat.set_shader_parameter("view_span", Vector2(view_span_world.x / world_rect.size.x, view_span_world.y / world_rect.size.y))
+
+	var dot_frac := _world_to_view_frac(elana.global_position, view_center_world, view_span_world)
+	_full_map_dot.position = dot_frac * box_size - _full_map_dot.size / 2.0
+	_update_group_markers(_full_map_moleman_icons, "moleman", MOLEMAN_MARKER_COLOR, _full_map_box,
+		box_size, view_center_world, view_span_world)
+	_update_group_markers(_full_map_ritual_icons, "ritual_node", RITUAL_NODE_MARKER_COLOR, _full_map_box,
+		box_size, view_center_world, view_span_world)
+
+# Click-drag to pan — converts the mouse's screen-px delta into a world-unit
+# offset using the same view_span_world/box_size ratio _update_full_map()
+# samples with, so the point under the cursor actually stays under it while
+# dragging instead of panning at some unrelated rate. Scroll wheel zooms,
+# clamped between a close-in and a zoomed-way-out bound.
+const FULL_MAP_ZOOM_MIN: float = 250.0
+const FULL_MAP_ZOOM_MAX: float = 3000.0
+const FULL_MAP_ZOOM_STEP: float = 1.15
+
+func _on_full_map_gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		_full_map_dragging = event.pressed
+		_full_map_last_mouse = event.position
+	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_UP:
+		_full_map_zoom_span = clamp(_full_map_zoom_span / FULL_MAP_ZOOM_STEP, FULL_MAP_ZOOM_MIN, FULL_MAP_ZOOM_MAX)
+	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+		_full_map_zoom_span = clamp(_full_map_zoom_span * FULL_MAP_ZOOM_STEP, FULL_MAP_ZOOM_MIN, FULL_MAP_ZOOM_MAX)
+	elif event is InputEventMouseMotion and _full_map_dragging:
+		var delta: Vector2 = event.position - _full_map_last_mouse
+		_full_map_last_mouse = event.position
+		var world_per_px: Vector2 = Vector2(_full_map_zoom_span, _full_map_zoom_span) / _full_map_box.size
+		_full_map_pan_offset -= delta * world_per_px
+
+func _toggle_full_map():
+	var opening = not full_map_open
+	_close_all_overlays()
+	if opening:
+		full_map_open = true
+		_full_map_overlay.visible = true
+		_full_map_pan_offset = Vector2.ZERO
+		_full_map_zoom_span = FULL_MAP_ZOOM_WORLD_SPAN
+		_full_map_dragging = false
 
 func _setup_options() -> void:
 	_options_layer = CanvasLayer.new()
@@ -2189,6 +2774,8 @@ func _close_all_overlays():
 	_item_monster_dex_overlay.visible = false
 	herb_ore_dex_open = false
 	_herb_ore_dex_overlay.visible = false
+	full_map_open = false
+	_full_map_overlay.visible = false
 
 func _toggle_item_monster_dex():
 	var opening = not item_monster_dex_open
@@ -2268,6 +2855,12 @@ func _input(event):
 		get_viewport().set_input_as_handled()
 
 func _unhandled_input(event):
+	# Dev toggle panel show/hide — like ESC below, never locked by cutscene/
+	# dialogue state, it's a pure dev utility, not gameplay.
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F1:
+		if _dev_toggle_canvas:
+			_dev_toggle_canvas.visible = not _dev_toggle_canvas.visible
+		return
 	# ESC/options is never locked — pausing should always work, cutscene or
 	# prologue or not. Only guarded against the title screen itself (no
 	# Elana in the tree yet means there's no gameplay to pause).
@@ -2280,7 +2873,7 @@ func _unhandled_input(event):
 		elif _options_open:
 			_toggle_options()
 		elif inventory_open or char_screen_open or skill_tree_open or glint_tree_open \
-				or item_monster_dex_open or herb_ore_dex_open:
+				or item_monster_dex_open or herb_ore_dex_open or full_map_open:
 			_close_all_overlays()
 		else:
 			_toggle_options()
@@ -2306,6 +2899,12 @@ func _unhandled_input(event):
 				_toggle_skill_tree()
 			elif event.keycode == KEY_G:
 				_toggle_glint_skill_tree()
+			elif event.keycode == KEY_M:
+				_toggle_full_map()
+			elif event.keycode == KEY_V:
+				_toggle_item_monster_dex()
+			elif event.keycode == KEY_H:
+				_toggle_herb_ore_dex()
 			elif event.keycode >= KEY_1 and event.keycode <= KEY_9:
 				var idx = event.keycode - KEY_1
 				if hovered_quickslot_slot >= 0:
@@ -2404,63 +3003,59 @@ func _process(delta):
 		if GameData.glint_sp != _glint_last_sp:
 			_glint_last_sp = GameData.glint_sp
 			_refresh_glint_skill_tree()
-	if hp_bg.size.x > 0:
-		var hp_ratio = clamp(float(GameData.hp) / float(GameData.max_hp), 0.0, 1.0)
-		hp_fill.size = Vector2(hp_bg.size.x * hp_ratio, hp_bg.size.y)
+	hp_fill.value = clamp(float(GameData.hp) / float(GameData.max_hp), 0.0, 1.0)
+	_update_bar_tip(hp_fill, _hp_fill_tip)
 	_update_boss_hp_bar()
-	if _shield_bg.size.x > 0:
-		var shield_ratio = clamp(GameData.passive_shield_hp / float(GameData.max_hp), 0.0, 1.0)
-		_shield_fill.size = Vector2(_shield_bg.size.x * shield_ratio, _shield_bg.size.y)
-	if _xp_bg.size.x > 0:
-		var xp_ratio = clamp(float(GameData.xp) / float(GameData.xp_to_next()), 0.0, 1.0)
-		_xp_fill.size = Vector2(_xp_bg.size.x * xp_ratio, _xp_bg.size.y)
+	_update_minimap()
+	_shield_fill.value = clamp(GameData.passive_shield_hp / float(GameData.max_hp), 0.0, 1.0)
+	_update_bar_tip(_shield_fill, _shield_fill_tip)
+	_xp_fill.value = clamp(float(GameData.xp) / float(GameData.xp_to_next()), 0.0, 1.0)
+	_update_bar_tip(_xp_fill, _xp_fill_tip)
 	if GameData.active_herb != null and GameData.herb_max_timer > 0.0:
-		_herb_icon.color = GameData.active_herb.color
-		_herb_bar_fill.color = GameData.active_herb.color
-		var ratio = clamp(GameData.herb_timer / GameData.herb_max_timer, 0.0, 1.0)
-		var fill_h = _herb_bar_bg.size.y * ratio
-		_herb_bar_fill.size = Vector2(_herb_bar_bg.size.x, fill_h)
-		_herb_bar_fill.position.y = _herb_bar_bg.size.y - fill_h
+		_herb_icon.texture = _ui_tex("11_herb_indicator/herb_icon.png")
+		_herb_icon.modulate = GameData.active_herb.color
+		_herb_bar_fill.modulate = GameData.active_herb.color
+		_herb_bar_fill.value = clamp(GameData.herb_timer / GameData.herb_max_timer, 0.0, 1.0)
 	else:
-		_herb_icon.color = Color(0.14, 0.14, 0.18)
-		_herb_bar_fill.size = Vector2(_herb_bar_bg.size.x, 0)
+		_herb_icon.texture = _ui_tex("11_herb_indicator/herb_icon_empty.png")
+		_herb_icon.modulate = Color.WHITE
+		_herb_bar_fill.value = 0.0
 	if GameData.glint_hp > 0.0 and GameData.glint_max_hp > 0.0:
-		_ore_icon.color = GameData.weapon_color
-		_ore_bar_fill.color = GameData.weapon_color
-		var ore_ratio = clamp(GameData.glint_hp / GameData.glint_max_hp, 0.0, 1.0)
-		var ore_fill_h = _ore_bar_bg.size.y * ore_ratio
-		_ore_bar_fill.size = Vector2(_ore_bar_bg.size.x, ore_fill_h)
-		_ore_bar_fill.position.y = _ore_bar_bg.size.y - ore_fill_h
+		_ore_icon.texture = _ui_tex("12_ore_indicator/ore_icon.png")
+		_ore_icon.modulate = GameData.weapon_color
+		_ore_bar_fill.modulate = GameData.weapon_color
+		_ore_bar_fill.value = clamp(GameData.glint_hp / GameData.glint_max_hp, 0.0, 1.0)
 	else:
-		_ore_icon.color = Color(0.14, 0.14, 0.18)
-		_ore_bar_fill.size = Vector2(_ore_bar_bg.size.x, 0)
+		_ore_icon.texture = _ui_tex("12_ore_indicator/ore_icon_empty.png")
+		_ore_icon.modulate = Color.WHITE
+		_ore_bar_fill.value = 0.0
 	# Ability indicator boxes — locked / cooldown / glowing ready
 	_update_cooldown_box(_last_stand_style, _last_stand_label, "LS",
-		GameData.last_stand_heal_pct > 0.0, GameData.last_stand_cd,
-		Color(0.2, 1.0, 0.35), Color(0.06, 0.18, 0.09))
+		GameData.last_stand_heal_pct > 0.0, GameData.last_stand_cd)
 	_update_cooldown_box(_hollowscale_style, _hollowscale_label, "HS",
-		GameData.hollowscale_unlocked, GameData.hollowscale_cooldown,
-		Color(0.75, 0.55, 0.25), Color(0.16, 0.12, 0.06))
+		GameData.hollowscale_unlocked, GameData.hollowscale_cooldown)
 	_update_cooldown_box(_danger_sense_style, _danger_sense_label, "DS",
-		GameData.danger_sense_unlocked, GameData.danger_sense_cooldown,
-		Color(0.85, 0.35, 0.85), Color(0.14, 0.06, 0.14))
+		GameData.danger_sense_unlocked, GameData.danger_sense_cooldown)
 	# Glint stack counters
 	_update_stack_label("oc", "Overcharge", GameData.glint_overcharge_stacks, GameData.weapon_color)
 	_update_stack_label("cb", "Combo", GameData.glint_combo_stacks, Color.WHITE)
 	_update_stack_label("ex", "Executioner", GameData.glint_exec_stacks, Color(1.0, 0.35, 0.35))
 	# HP numbers, level, unspent SP badge
 	_hp_text.text = "%d / %d" % [GameData.hp, GameData.max_hp]
-	_level_label.text = "Lv %d" % GameData.level
+	_level_label.text = "%d" % GameData.level
 	var sp_lines: Array = []
 	if GameData.sp > 0:
 		sp_lines.append("+%d SP (K)" % GameData.sp)
 	if GameData.glint_sp > 0:
 		sp_lines.append("+%d SP (G)" % GameData.glint_sp)
-	_sp_badge.visible = not sp_lines.is_empty()
+	_sp_badge_bg.visible = not sp_lines.is_empty()
 	_sp_badge.text = "\n".join(sp_lines)
+	if not sp_lines.is_empty():
+		var sp_frame = "1" if int(Time.get_ticks_msec() / 400) % 2 == 0 else "2"
+		_sp_badge_bg.texture = _ui_tex("10_sp_badge/sp_badge_ready_%s.png" % sp_frame)
 	# Glow the S (skill tree) / G (glint skill tree) buttons when points are unspent
-	_update_toggle_button_glow(_skill_toggle_style, GameData.sp > 0)
-	_update_toggle_button_glow(_glint_toggle_style, GameData.glint_sp > 0)
+	_update_button_modulate_glow(_skill_toggle_btn, GameData.sp > 0)
+	_update_button_modulate_glow(_glint_toggle_btn, GameData.glint_sp > 0)
 	# Quickslot cooldown wipe
 	var cooldown_ratio = (item_use_cooldown / ITEM_USE_COOLDOWN) if GameData.item_use_cooldown_enabled else 0.0
 	for slot in quickslot_slot_nodes:
@@ -2485,6 +3080,8 @@ func _process(delta):
 		_depth_label.text = "-%d m" % depth if depth > 0 else "0 m"
 
 func _update_stack_label(key: String, prefix: String, stacks: int, lit_color: Color) -> void:
-	var lbl: Label = _stack_labels[key]
-	lbl.text = "%s ×%d" % [prefix, stacks]
-	lbl.add_theme_color_override("font_color", lit_color if stacks > 0 else Color(0.35, 0.35, 0.4))
+	var entry: Dictionary = _stack_labels[key]
+	var lit: bool = stacks > 0
+	entry["icon"].texture = _ui_tex("09_stack_labels/label_%s_%s.png" % [prefix.to_lower(), "active" if lit else "off"])
+	entry["label"].text = "×%d" % stacks
+	entry["label"].add_theme_color_override("font_color", lit_color if lit else Color(0.35, 0.35, 0.4))

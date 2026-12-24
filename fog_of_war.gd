@@ -131,6 +131,27 @@ var _mask_size: Vector2i
 var _save_timer: float = 0.0
 var _mask_dirty: bool = false
 
+# Separate, cheaper texture of the WHOLE explored mask (not just the camera
+# window above) — for the bottom-bar minimap (hud.gd), which needs an
+# overview of the whole room's exploration progress, not a camera-relative
+# slice. Same underlying _full_image, just uploaded on its own throttle
+# since nothing else needs it refreshed as eagerly as the on-screen fog.
+@export var minimap_update_interval: float = 0.1
+var _minimap_texture: ImageTexture
+var _minimap_timer: float = 0.0
+
+# Static terrain silhouette (wall vs. open space) for the minimap/full map —
+# baked once in _ready(), never touched again (level geometry doesn't change
+# at runtime). Kept as its own RGBA8 image/texture entirely separate from
+# _full_image's fog mask so this never risks the live full-screen fog
+# overlay's own carefully-tuned "opaque black until explored" look — that
+# shader blends _full_image's raw RGBA as its output color, so writing real
+# wall/floor color into that image would show through as tinted instead of
+# black. The minimap's own shader composites both textures itself instead.
+const TERRAIN_WALL_COLOR: Color = Color(0.25, 0.15, 0.08, 1.0)
+const TERRAIN_FLOOR_COLOR: Color = Color(0.42, 0.48, 0.58, 1.0)
+var _terrain_texture: ImageTexture
+
 # Both scene-authored children (not created via .new() in script) — see
 # glint.tscn's BodyShape for the same reasoning: real nodes are visible/
 # tunable in the editor instead of hidden in code.
@@ -181,6 +202,8 @@ func _ready() -> void:
 	_window_texture = ImageTexture.create_from_image(_window_image)
 
 	_overlay_material.set_shader_parameter("window_tex", _window_texture)
+	_minimap_texture = ImageTexture.create_from_image(_full_image)
+	_bake_terrain_texture()
 
 	_recenter_window((_mask_size - window_size) / 2)
 	_boot_cover.visible = false
@@ -238,12 +261,63 @@ func _physics_process(delta: float) -> void:
 		_erase_at(glint.global_position, glint_radius)
 	if not _mask_dirty:
 		return
+	_minimap_timer += delta
+	if _minimap_timer >= minimap_update_interval:
+		_minimap_timer = 0.0
+		_minimap_texture.update(_full_image)
 	_save_timer += delta
 	if _save_timer < save_interval:
 		return
 	_save_timer = 0.0
 	_mask_dirty = false
 	GameData.fog_mask_png = Marshalls.raw_to_base64(_full_image.save_png_to_buffer())
+
+# hud.gd's minimap reads both of these — the explored-mask texture (black =
+# unexplored, matching _full_image's own alpha-as-fog convention) and
+# world_rect (an @export, but exposed here too so callers don't need to know
+# that detail) to map Elana's world position onto it.
+func get_minimap_texture() -> ImageTexture:
+	return _minimap_texture
+
+func get_world_rect() -> Rect2:
+	return world_rect
+
+func get_terrain_texture() -> ImageTexture:
+	return _terrain_texture
+
+# hud.gd's minimap/full map markers (Moleman, Ritual Node) call this to hide
+# themselves over still-unexplored ground — same _full_image alpha this
+# whole file already treats as "1.0 = unexplored" everywhere else.
+const MARKER_EXPLORED_ALPHA_THRESHOLD: float = 0.5
+
+func is_world_pos_explored(world_pos: Vector2) -> bool:
+	var local: Vector2 = (world_pos - world_rect.position) / mask_scale
+	var x := int(local.x)
+	var y := int(local.y)
+	if x < 0 or y < 0 or x >= _mask_size.x or y >= _mask_size.y:
+		return false
+	return _full_image.get_pixel(x, y).a < MARKER_EXPLORED_ALPHA_THRESHOLD
+
+# One-shot bake — defaults the whole image to "floor" (open/walkable, same
+# reading as anywhere that isn't a solid tile), then stamps every actually-
+# solid tile's own cell block as "wall", reusing _is_blocking_cell()'s same
+# collision check the shadowcasting system above already relies on.
+func _bake_terrain_texture() -> void:
+	var image := Image.create(_mask_size.x, _mask_size.y, false, Image.FORMAT_RGBA8)
+	image.fill(TERRAIN_FLOOR_COLOR)
+	if _terrain != null:
+		var cell_size: Vector2 = Vector2(_terrain.tile_set.tile_size)
+		for cell in _terrain.get_used_cells(0):
+			if not _is_blocking_cell(cell):
+				continue
+			var cell_world_pos: Vector2 = _terrain.to_global(Vector2(cell) * cell_size)
+			var top_left: Vector2 = (cell_world_pos - world_rect.position) / mask_scale
+			var size: Vector2 = cell_size / mask_scale
+			var rect := Rect2i(Vector2i(top_left.floor()), Vector2i(size.ceil()))
+			rect = rect.intersection(Rect2i(Vector2i.ZERO, _mask_size))
+			if rect.size.x > 0 and rect.size.y > 0:
+				image.fill_rect(rect, TERRAIN_WALL_COLOR)
+	_terrain_texture = ImageTexture.create_from_image(image)
 
 # Keeps the display window both big enough and correctly positioned to
 # cover whatever's actually on screen — tied to whichever Camera2D is

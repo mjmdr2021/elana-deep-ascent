@@ -1,0 +1,48 @@
+Positions used in the mockup, 1920x1080 screen, top-left corner, in screen px (4x files)
+
+01_panel/panel_background                        x=220   y=900   1480x180
+02_minimap/minimap_frame                         x=228   y=908   148x148
+02_minimap/player_dot                            x=296   y=972   8x12
+02_minimap/arrow_expand                          x=284   y=1056  36x16
+03_abilities/LS_ready_1                          x=660   y=1008  48x48
+03_abilities/HS_cooldown                         x=712   y=1008  48x48
+03_abilities/DS_locked                           x=764   y=1008  48x48
+04_quickslots/slot_selected                      x=660   y=908   56x56
+04_quickslots/slot_normal                        x=720   y=908   56x56
+04_quickslots/slot_normal                        x=780   y=908   56x56
+04_quickslots/slot_normal                        x=840   y=908   56x56
+04_quickslots/slot_normal                        x=900   y=908   56x56
+04_quickslots/slot_normal                        x=960   y=908   56x56
+04_quickslots/slot_normal                        x=1020  y=908   56x56
+04_quickslots/slot_normal                        x=1080  y=908   56x56
+04_quickslots/slot_normal                        x=1140  y=908   56x56
+04_quickslots/slot_normal                        x=1200  y=908   56x56
+05_buttons_left/M_map_normal                     x=468   y=908   56x56
+05_buttons_left/V_items_monsters_normal          x=528   y=908   56x56
+05_buttons_left/H_herbs_ores_normal              x=588   y=908   56x56
+06_buttons_right/C_character_normal              x=1272  y=908   56x56
+06_buttons_right/G_companion_skills_normal       x=1332  y=908   56x56
+06_buttons_right/K_skill_tree_normal             x=1392  y=908   56x56
+06_buttons_right/I_inventory_normal              x=1452  y=908   56x56
+07_hp_bar/hp_empty                               x=660   y=968   596x20
+07_hp_bar/hp_fill                                x=664   y=972   540x12
+08_glint_bar/glint_hp_empty                      x=660   y=992   596x12
+08_glint_bar/glint_hp_fill                       x=664   y=996   384x8
+09_stack_labels/stack_box_blank                  x=1272  y=968   236x76
+09_stack_labels/label_overcharge_off             x=1280  y=972   172x20
+09_stack_labels/label_combo_off                  x=1280  y=996   172x20
+09_stack_labels/label_executioner_off            x=1280  y=1020  172x20
+10_sp_badge/sp_badge_ready_1                     x=1272  y=1044  236x28
+11_herb_indicator/herb_frame                     x=1580  y=900   56x180
+11_herb_indicator/herb_fill                      x=1584  y=940   48x44
+11_herb_indicator/herb_icon                      x=1596  y=992   20x20
+12_ore_indicator/ore_frame                       x=1640  y=900   56x180
+12_ore_indicator/ore_fill                        x=1644  y=924   48x60
+12_ore_indicator/ore_icon                        x=1656  y=992   20x20
+13_xp_bar/xp_empty                               x=0     y=1072  1920x8
+13_xp_bar/xp_fill                                x=0     y=1072  808x8
+14_level_label/level_tag_lv                      x=8     y=1040  116x28
+
+Pixel font: one row, each letter cell is 16x24 px (4x) or 4x6 px (1x). Order:
+ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/-:+.%x
+(the last x is the multiply sign)

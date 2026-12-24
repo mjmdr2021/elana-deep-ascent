@@ -15,6 +15,7 @@ var _trade_ui: Control = null
 
 func _ready():
 	super._ready()
+	add_to_group("moleman")
 	$AnimatedSprite2D.play("idle")
 
 func _process(_delta):

@@ -6,7 +6,7 @@
 [ext_resource type="Texture2D" uid="uid://dbfwh5vqm4jjy" path="res://ice-tile.png" id="3_e7nob"]
 [ext_resource type="Texture2D" uid="uid://caufj1sj5v8rq" path="res://molten-tiles-placeholder.png" id="4_fknon"]
 [ext_resource type="Texture2D" uid="uid://b3qm32i80ai0d" path="res://magma-tile.png" id="4_qy0g3"]
-[ext_resource type="Texture2D" uid="uid://cdvdm8t62mgyi" path="res://normal-tiles-placeholder.png" id="7_66wcw"]
+[ext_resource type="Texture2D" uid="uid://bncrjh1gaicui" path="res://assets/cave_tiles_272x112.png" id="7_66wcw"]
 
 [sub_resource type="TileSetAtlasSource" id="TileSetAtlasSource_ltx37"]
 texture = ExtResource("1_wk1v7")

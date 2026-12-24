@@ -1,7 +1,7 @@
 [gd_scene format=3 uid="uid://b2u0e08bo6ahq"]
 
 [ext_resource type="Script" uid="uid://dn1fjgseepd4i" path="res://spike.gd" id="1_8ryga"]
-[ext_resource type="Texture2D" uid="uid://dhemrhmuv7msl" path="res://spike.png" id="2_7k7bx"]
+[ext_resource type="Texture2D" path="res://assets/cave_spike_16x16.png" id="2_7k7bx"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_pe76i"]
 size = Vector2(16, 16)
