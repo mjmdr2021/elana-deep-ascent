@@ -868,6 +868,7 @@ func _flash_hit() -> void:
 func on_hit(hit_direction: int, damage: int, is_magic: bool = false, attacker: Node = null) -> void:
 	if hp <= 0:
 		return
+	GameData.discovered_monsters["cobblecroak"] = true
 	# Hibernate invulnerability (2026-08-23, user's own spec: "cannot be
 	# damaged") -- damage is always skipped here, but knockback still lands
 	# (scaled, see _apply_incoming_knockback()'s own comment) -- a "rock"

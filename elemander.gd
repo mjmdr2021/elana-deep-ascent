@@ -1515,6 +1515,7 @@ func _die() -> void:
 func on_hit(_hit_direction: int, damage: int, is_magic: bool = false, _attacker: Node = null) -> void:
 	if hp <= 0:
 		return
+	GameData.discovered_monsters["elemander"] = true
 	# is_magic here just means "not a physical weapon swing" for callers like
 	# Bulwark's reflect that don't know a specific element — treated as
 	# already-resolved damage, no defense reduction (matches hit_handler.gd's

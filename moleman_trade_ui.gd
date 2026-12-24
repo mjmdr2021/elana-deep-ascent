@@ -26,10 +26,29 @@ var _moleman: Node = null
 var _wanted_items: Dictionary = {}   # item_id -> count
 var _offered_items: Dictionary = {}  # item_id -> count, reserved from player inventory
 
+const FRAME_BG_COLOR: Color = Color(0.08, 0.08, 0.1, 0.88)
+const TRADE_BORDER_READY: Color = Color(0.25, 0.9, 0.3)
+const TRADE_BORDER_BLOCKED: Color = Color(0.4, 0.4, 0.4)
+var _trade_button_style: StyleBoxFlat
+
 func _ready() -> void:
 	_trade_button.pressed.connect(_on_trade_pressed)
 	_close_button.pressed.connect(func(): get_parent().queue_free())
 	add_to_group("moleman_trade_ui")
+
+	for panel in [_player_grid.get_parent(), _stock_grid.get_parent(), _wanted_grid.get_parent(), _offer_grid.get_parent()]:
+		var style = StyleBoxFlat.new()
+		style.bg_color = FRAME_BG_COLOR
+		style.set_border_width_all(2)
+		style.border_color = Color(0.32, 0.32, 0.44)
+		panel.add_theme_stylebox_override("panel", style)
+
+	_trade_button_style = StyleBoxFlat.new()
+	_trade_button_style.bg_color = Color(0.1, 0.1, 0.14)
+	_trade_button_style.set_border_width_all(2)
+	_trade_button_style.set_corner_radius_all(3)
+	_trade_button.add_theme_stylebox_override("normal", _trade_button_style)
+	_trade_button.add_theme_stylebox_override("disabled", _trade_button_style)
 
 func open(moleman: Node) -> void:
 	_moleman = moleman
@@ -104,6 +123,10 @@ func _refresh_player_grid() -> void:
 		child.queue_free()
 	var seen: Dictionary = {}
 	for slot in GameData.inventory_slots:
+		if slot["item"] == "":
+			continue
+		seen[slot["item"]] = seen.get(slot["item"], 0) + slot["count"]
+	for slot in GameData.quickslot_slots:
 		if slot["item"] == "":
 			continue
 		seen[slot["item"]] = seen.get(slot["item"], 0) + slot["count"]
@@ -207,6 +230,9 @@ func _count_of(item_id: String) -> int:
 	for slot in GameData.inventory_slots:
 		if slot["item"] == item_id:
 			total += slot["count"]
+	for slot in GameData.quickslot_slots:
+		if slot["item"] == item_id:
+			total += slot["count"]
 	return total
 
 func _total_wanted() -> int:
@@ -226,6 +252,7 @@ func _update_cost_display() -> void:
 	if _total_wanted() == 0:
 		_cost_label.text = "Click items to buy, then items to pay with."
 		_trade_button.disabled = true
+		_trade_button_style.border_color = TRADE_BORDER_BLOCKED
 		return
 	var ore_needed = _needed_ore()
 	var herb_needed = _needed_herb()
@@ -239,6 +266,7 @@ func _update_cost_display() -> void:
 	_cost_label.text = "    ".join(parts)
 	# Exact match required — over-offering blocks the trade the same as under-offering
 	_trade_button.disabled = ore_have != ore_needed or herb_have != herb_needed
+	_trade_button_style.border_color = TRADE_BORDER_BLOCKED if _trade_button.disabled else TRADE_BORDER_READY
 
 func _on_trade_pressed() -> void:
 	if _trade_button.disabled:
@@ -261,6 +289,16 @@ func _on_trade_pressed() -> void:
 func _deduct_item(item_id: String, amount: int) -> void:
 	var remaining = amount
 	for slot in GameData.inventory_slots:
+		if remaining <= 0:
+			break
+		if slot["item"] == item_id:
+			var take = min(slot["count"], remaining)
+			slot["count"] -= take
+			remaining -= take
+			if slot["count"] <= 0:
+				slot["item"] = ""
+				slot["count"] = 0
+	for slot in GameData.quickslot_slots:
 		if remaining <= 0:
 			break
 		if slot["item"] == item_id:

@@ -128,8 +128,221 @@ var is_air_dashing = false
 var air_dash_timer = 0.0
 var can_air_dash = true
 var _dash_dir: int = 1
+const AIR_DASH_TRAIL_SPACING: float = 1.5
+const AIR_DASH_TRAIL_FADE_DURATION: float = 0.3
+var _air_dash_last_particle_pos: Vector2 = Vector2.ZERO
 var elemental_cooldown_timer: float = 0.0
 var _hit_this_swing: Array = []
+# 2026-09-06, user explicit spec (backlog: "weapon variety on light attack
+# hit + air-juggle system") -- v1 mechanics-only pass, same swing animation
+# for every variety until real per-variety art exists (user explicit: "yes,
+# mechanics first"). Attack Base always fires first after the window's
+# closed; _variety_window_open flips on once she's landed it, letting
+# subsequent presses roll among the other varieties instead. Deliberately
+# NOT called a "combo" (user: "maybe stray away from the word combo. its
+# not a combo right?") -- no hit-count tracking or damage scaling, just a
+# plain window gating which roster a swing picks from. Selection is a
+# random roll for now (user explicit: "random roll for now... implement
+# direction based input later") -- isolated into _pick_ground_variety()/
+# _pick_air_variety() specifically so swapping the roll for
+# Input.is_action_pressed() checks later is a one-function change, not a
+# rewire.
+enum GroundAttackVariety { BASE, SWING_UP, SWING_DOWN, SWEEP, GROUND_THRUST }
+enum AirAttackVariety { BASE, SLAM_DOWN, AIR_THRUST }
+var _variety_window_open: bool = false
+var _variety_window_timer: float = 0.0
+const VARIETY_WINDOW_DURATION: float = 1.0
+var _current_attack_variety: int = GroundAttackVariety.BASE
+var _current_air_variety: int = AirAttackVariety.BASE
+# Which of the two above is actually live for the CURRENT swing -- without
+# this, _on_hitbox_area_entered() would have no way to tell "read
+# _current_attack_variety" from "read _current_air_variety" apart, and
+# could read a stale value left over from a different swing type (e.g. a
+# ground SWING_UP still sitting in _current_attack_variety from a minute
+# ago, while she's now mid-air on Attack Base).
+var _current_swing_is_air: bool = false
+# 2026-09-06, full per-weapon variety spec given by the user -- every
+# weapon now has its own roster/numbers instead of one shared set:
+# - sword: SWING_UP / SWING_DOWN / SWEEP (standard 1-hit-unlocks-window)
+# - chain_claw: SWING_UP / GROUND_THRUST / SWEEP, but needs 4 landed BASE
+#   hits before the window even opens (see CHAIN_CLAW_HITS_BEFORE_VARIETY)
+# - spear: SWING_UP / GROUND_THRUST / SWEEP (standard 1-hit-unlock)
+# - warhammer: SWING_UP / SWING_DOWN only (no Sweep) -- and unlike every
+#   other weapon, Base is NOT guaranteed first; every swing (including the
+#   very first) rolls among [BASE, SWING_UP, SWING_DOWN], excluding
+#   whichever one fired last so it can never repeat back-to-back.
+# - fist: SWING_UP / SWING_DOWN only (no Sweep -- removed 2026-12-23, user:
+#   "i dont even know how that would look... can we remove that?" -- its
+#   knockback direction never made sense for fist anyway, see the removed
+#   FIST_SWEEP_KNOCKBACK history below if this ever needs resurrecting).
+# GROUND_THRUST (chain_claw + spear's "Swing Down" replacement) is a
+# forward dash Elana herself does, not just an enemy knockback -- see
+# _ground_thrust_timer/_ground_thrust_speed and its own tick block.
+# Ground Sweep now also hits behind her, not just in front (see
+# _apply_variety_hit() below) -- direction-from-Elena-center per enemy,
+# not a fixed hitbox-side.
+# 2026-12-23, user explicit: light Swing Up (-420) was launching HIGHER
+# than fist's own heavy uppercut (-260, see _apply_heavy_knockback) --
+# "isnt the heavy attack a uppercut that launches the enemy up? thats just
+# weird." Dropped well below the heavy's number so the heavy keeps its
+# identity as the real launcher; this is just a small disruption.
+const FIST_SWING_UP_KNOCKBACK: Vector2 = Vector2(0.0, -90.0)
+# 2026-12-23, user explicit: "why is swing down launching up? ... i think a
+# horizontal movement is good too" -- reworked from a vertical launch (was
+# 100 upward, delayed 0.12s to telegraph it) into an instant horizontal
+# push, matching Swing Up's new magnitude (90) so the two read as a
+# deliberate pair -- one vertical, one horizontal -- rather than two
+# differently-tuned launches. No delay needed anymore since there's no
+# "literal upward launch" to telegraph.
+const FIST_SWING_DOWN_KNOCKBACK: float = 50.0
+# 2026-12-23, user explicit: "the only useful thing for the fist varieties
+# is the damage variety... increase the damage of swings by 2" -- fist has
+# no dash/juggle utility like the other weapons' varieties, so its payoff
+# is pure damage instead. Previously fist had no case at all in
+# _get_variety_damage_mult()'s match, silently falling through to the
+# default x1.0 -- these are its first real damage bonuses.
+const FIST_SWING_UP_DAMAGE_MULT: float = 2.0
+const FIST_SWING_DOWN_DAMAGE_MULT: float = 2.0
+const SWEEP_HITBOX_WIDTH_MULT: float = 1.6
+const AIR_HITBOX_SIZE_MULT: float = 1.5
+const AIR_SLAM_DOWN_CHANCE: float = 0.35  # vs Air Thrust, Sword/Spear/Chain Claw only
+# 2026-12-23, user explicit: "did u increase the default attack box size? i
+# meant to only change it during airborne... only increase when on air" --
+# these only ever apply via _get_air_hitbox_size(), on top of the already-
+# air-scaled size, never touching GameData.weapon_hitbox_size (the shared
+# ground+air base value) itself.
+const SWORD_AIR_WIDTH_BOOST: float = 12.0
+const SPEAR_AIR_HEIGHT_BOOST: float = 8.0
+const SLAM_DOWN_KNOCKBACK: Vector2 = Vector2(0.0, 520.0)
+# Sword
+const SWORD_SWEEP_KNOCKBACK: float = 90.0  # away from Elena, "more than base" (base kb_x=55) -- exact number not specified, tuned a bit above base
+const SWORD_SWEEP_DAMAGE_MULT: float = 0.70
+const SWORD_SWING_UP_KNOCKUP: float = 150.0
+const SWORD_SWING_UP_DAMAGE_MULT: float = 1.10
+# Swing Down clarified as a literal upward launch (user: "literally
+# upward"), delayed -- a telegraphed "pause then launch" hit, not an
+# instant one like Swing Up.
+const SWORD_SWING_DOWN_KNOCKUP: float = 100.0
+const SWORD_SWING_DOWN_DAMAGE_MULT: float = 1.50
+const KNOCKUP_DELAY: float = 0.12  # shared by fist/sword/hammer's delayed Swing Down
+# 2026-12-23, user explicit: "id like to add a ground thrust too to sword"
+# -- new mechanic, same shape as Chain Claw/Spear's own Ground Thrust (self
+# dash + dedicated hitbox-live-during-the-dash timing, since Sword's normal
+# windup (0.15s) sits right at the edge of the dash's own 0.15s duration).
+const SWORD_GROUND_THRUST_DISTANCE: float = 60.0
+const SWORD_GROUND_THRUST_KNOCKBACK: float = 100.0
+const SWORD_GROUND_THRUST_DAMAGE_MULT: float = 1.10
+const SWORD_GROUND_THRUST_HITBOX_SIZE: Vector2 = Vector2(40.0, 20.0)
+const SWORD_GROUND_THRUST_OFFSET: float = 20.0  # positive = in front of her, facing-safe (see attack()'s own math)
+# Warhammer Swing Down AOE -- see _warhammer_swing_down_aoe()'s own comment.
+const WARHAMMER_SWING_DOWN_AOE_PAD_PCT: float = 0.10
+const WARHAMMER_SWING_DOWN_AOE_MULT: float = 0.4
+# Chain Claw
+const CHAIN_CLAW_HITS_BEFORE_VARIETY: int = 4
+const CHAIN_CLAW_SWEEP_KNOCKBACK_MIN: float = 5.0  # at the hitbox's far edge
+const CHAIN_CLAW_SWEEP_KNOCKBACK_MAX: float = 85.0  # right at Elena's center
+const CHAIN_CLAW_SWEEP_DAMAGE_MULT: float = 0.70
+const CHAIN_CLAW_SWING_UP_KNOCKUP: float = 420.0
+const CHAIN_CLAW_SWING_UP_KNOCKBACK: float = 50.0
+const CHAIN_CLAW_SWING_UP_SELF_RISE: float = 500.0  # Elana rises too, not just the enemy
+const CHAIN_CLAW_SWING_UP_DAMAGE_MULT: float = 1.20
+const CHAIN_CLAW_GROUND_THRUST_DISTANCE: float = 30.0  # was 80, "too much"
+const CHAIN_CLAW_GROUND_THRUST_DAMAGE_MULT: float = 1.00  # same as base, explicitly
+# 2026-12-23, dedicated hitbox override -- see attack()'s own comment.
+const CHAIN_CLAW_GROUND_THRUST_HITBOX_SIZE: Vector2 = Vector2(40.0, 14.0)
+const CHAIN_CLAW_GROUND_THRUST_HITBOX_OFFSET_X: float = 10.0
+# User explicit: "disable attack for 0.2 seconds after swing up" (chain
+# claw's self-rise specifically).
+var _chain_claw_rise_lock_timer: float = 0.0
+const CHAIN_CLAW_RISE_LOCK_DURATION: float = 0.2
+# Spear
+const SPEAR_SWEEP_KNOCKBACK: float = 120.0
+const SPEAR_SWEEP_DAMAGE_MULT: float = 1.00
+const SPEAR_SWING_UP_KNOCKUP: float = 420.0
+const SPEAR_SWING_UP_DAMAGE_MULT: float = 1.00
+# 2026-12-23, user explicit: "spear has no attack that makes enemy
+# airborne... introducing the swing up with a windup in variety can give
+# elana juggling mechanics" -- telegraphs the launch instead of firing it
+# instantly, same delayed-knockback mechanism sword/hammer/fist's Swing
+# Downs already use.
+const SPEAR_SWING_UP_DELAY: float = 0.15
+const SPEAR_GROUND_THRUST_DISTANCE: float = 80.0
+const SPEAR_GROUND_THRUST_KNOCKBACK: float = 150.0
+const SPEAR_GROUND_THRUST_DAMAGE_MULT: float = 1.20
+const SPEAR_GROUND_THRUST_OFFSET: float = 10.0  # positive = in front of her; see attack()'s facing-safe math for how this is applied
+# Warhammer
+const HAMMER_SWING_UP_KNOCKBACK: float = 100.0
+const HAMMER_SWING_UP_KNOCKUP: float = 400.0
+const HAMMER_SWING_UP_DAMAGE_MULT: float = 1.00
+# Swing Down clarified as literal upward launch too, same delay as sword's.
+const HAMMER_SWING_DOWN_KNOCKUP: float = 200.0
+const HAMMER_SWING_DOWN_KNOCKBACK: float = 20.0
+const HAMMER_SWING_DOWN_DAMAGE_MULT: float = 1.50
+# Ground Thrust's own dash movement -- separate fields from
+# _spear_dash_timer/_spear_dash_speed above on purpose (that pair belongs
+# to spear's EXISTING heavy-attack lunge, an unrelated pre-existing
+# mechanic -- reusing it here would let the two dashes stomp each other).
+var _ground_thrust_timer: float = 0.0
+var _ground_thrust_speed: float = 0.0
+const GROUND_THRUST_DURATION: float = 0.15
+# 2026-12-23, Air Thrust's own dash -- separate fields from Ground Thrust's
+# (same reasoning as Ground Thrust being separate from the heavy spear
+# lunge: two different mechanics reusing the same pair would fight over
+# state if they ever overlapped, though in practice air/ground can't both
+# be true for the same swing anyway).
+var _air_thrust_timer: float = 0.0
+var _air_thrust_speed: float = 0.0
+const AIR_THRUST_DASH_DISTANCE: float = 80.0
+# 2026-12-23, whatever enemy Air Thrust connects with -- see the attach
+# comment at the hit site and _physics_process()'s own tick block for how
+# this gets forcibly repositioned every frame for the dash's duration.
+# 2026-12-23, user explicit: "i want spear to hit multiple on the air
+# thrust. also on sword" -- Chain Claw stays single-target ("that is fine
+# for chain tho. it can only juggle 1/attach 1 on the thrust"), so this is
+# an array now: Chain Claw replaces its single slot each hit, Sword/Spear
+# append so every enemy connected with this swing gets held at once.
+var _air_thrust_held_enemies: Array = []
+const AIR_THRUST_HOLD_Y_OFFSET: float = 0.0  # fallback default for weapons without their own override (Fist, Warhammer)
+const SPEAR_AIR_THRUST_ATTACH_DISTANCE: float = 20.0  # close in front of her, not the weapon's full tip reach
+const SWORD_AIR_THRUST_HOLD_Y_OFFSET: float = 0.0
+const SWORD_AIR_THRUST_ATTACH_DISTANCE: float = 20.0  # closer than the full air-scaled hitbox width
+const SPEAR_AIR_THRUST_HOLD_Y_OFFSET: float = 10.0
+const CHAIN_CLAW_AIR_THRUST_HOLD_Y_OFFSET: float = 20.0
+const AIR_THRUST_RELEASE_FLOAT_UP_SPEED: float = -100.0  # Sword/Spear only, see the release site's own comment
+# Warhammer's Air Slam Down -- dedicated fast pacing, see attack()'s own branch. 0.15+0.2+0.4 = 0.75s total.
+const WARHAMMER_SLAM_DOWN_WINDUP: float = 0.15
+const WARHAMMER_SLAM_DOWN_SWING_WINDOW: float = 0.2
+const WARHAMMER_SLAM_DOWN_COOLDOWN: float = 0.4
+# 2026-12-23, Sword's Air Thrust streak -- captured at dash-start, used at
+# dash-end to draw a line from where she started to where she ended up.
+var _air_thrust_start_pos: Vector2 = Vector2.ZERO
+# Hammer's no-repeat tracking -- "dont repeat variety, must roll to others
+# after attack" (scoped to hammer only, per the spec's own wording).
+var _last_hammer_variety: int = -1
+# 2026-12-23, user explicit: "add the do not repeat option only for swing
+# down and swing up. you can roll base as much" -- unlike hammer's version
+# above, Base is NEVER excluded (only Up/Down bar themselves from firing
+# twice in a row), so this only ever gets set to SWING_UP or SWING_DOWN,
+# never BASE -- see _pick_ground_variety()'s fist branch.
+var _last_fist_variety: int = -1
+# Guards chain_claw's Swing Up self-rise (Elana's own launch) to fire once
+# per swing even if the hitbox somehow catches more than one enemy.
+var _self_rise_applied_this_swing: bool = false
+# 2026-12-23, "float time" at the peak of chain_claw's self-rise -- see
+# _physics_process()'s own comment. _rise_watching arms the moment the
+# self-rise fires and clears the instant the peak is caught (one-shot per
+# rise); the hangtime id mirrors _air_hangtime_id's own generation-guard
+# shape so a later suppression (a fresh attack, etc.) can't get stomped by
+# this release firing late.
+var _chain_claw_rise_watching: bool = false
+var _chain_claw_rise_hangtime_id: int = 0
+const CHAIN_CLAW_RISE_HANGTIME: float = 0.6
+# Chain Claw's "4 base attacks before rolling" -- counts consecutive Base
+# swings (attempts, not confirmed landed hits -- the spec says "4 base
+# attacks," not "4 landed hits"), reset alongside the shared variety
+# window timing out (same "stop attacking long enough and you lose your
+# progress" shape as every other weapon's window).
+var _chain_claw_base_streak: int = 0
 var _elec_was_active: bool = false
 var jump_buffer_timer: float = 0.0
 var is_charging: bool = false
@@ -189,6 +402,26 @@ var _life_barrier_visual: Sprite2D = null
 var _blood_fury_visual: Sprite2D = null
 var _sprite_effects_material: ShaderMaterial = null
 const ATTACK_WINDUP: float = 0.1
+# 2026-09-06, user explicit: "im planning on making Elana float longer
+# after an attack to trigger a chain attack in air" (part of a larger
+# planned air-attack-variety/juggle system, see the backlog memory) --
+# attack()'s existing _suppress_gravity window (already zeroes velocity.y
+# and holds it for the whole windup+swing while airborne) now holds a bit
+# longer past the swing itself specifically while still in the air, giving
+# a real window to chain a follow-up air attack instead of immediately
+# resuming the fall the instant the hitbox closes. No effect while
+# grounded (_apply_gravity() never adds gravity on the floor regardless of
+# this flag, so extending it there is a harmless no-op).
+# Gated + retuned same day (user: "only apply additional hangtime when
+# enemy is hit, also increase hangtime to cooldown+.25 seconds") -- only
+# kicks in if _hit_this_swing actually landed something this swing (a
+# whiff in air no longer floats her), and the real suppression duration is
+# now get_attack_cooldown() + this buffer, not this value alone -- she
+# hangs through her whole attack cooldown once she's confirmed a hit,
+# plus this much extra grace to actually input the next one.
+const AIR_ATTACK_HANGTIME: float = 0.35
+# Generation counter for _release_air_hangtime() -- see its own comment.
+var _air_hangtime_id: int = 0
 const CHARGE_THRESHOLD = 0.3
 const HERB_CHARGE_THRESHOLD: float = 0.4
 const DODGE_SPEED = 200.0
@@ -851,15 +1084,229 @@ func _on_hitbox_area_entered(area):
 		if enemy in _hit_this_swing:
 			return
 		_hit_this_swing.append(enemy)
+		# 2026-12-23, user explicit: "it should only unlock when hit
+		# successful, air or ground. as long as successful" -- Chain Claw's
+		# 4-Base-hits-before-variety gate now counts a landed hit here
+		# (first hit of the swing, ground or air alike), not a swing
+		# attempt at attack()'s own start like before. While still gated
+		# (streak < 4), both _pick_ground_variety() and _pick_air_variety()
+		# force Base, so any hit landed during this phase is guaranteed to
+		# already be a Base hit -- no extra variety check needed here.
+		if GameData.current_weapon == "chain_claw" and _chain_claw_base_streak < CHAIN_CLAW_HITS_BEFORE_VARIETY and _hit_this_swing.size() == 1:
+			_chain_claw_base_streak += 1
 		var dmg = _melee_base_damage()
 		if is_heavy_attack:
 			dmg = int(dmg * GameData.weapon_heavy_multiplier)
 		if is_plunge_attacking:
 			dmg = int(dmg * PLUNGE_DESCENT_MULT)
+		# Attack-variety damage multiplier (light attacks only, folded in
+		# before the heavy/plunge multipliers above would ever apply
+		# alongside it -- those are mutually exclusive with variety anyway
+		# since heavy/plunge aren't part of this rotation at all).
+		var _is_light_variety_swing: bool = not is_heavy_attack and not is_plunge_attacking
+		if _is_light_variety_swing:
+			dmg = int(float(dmg) * _get_variety_damage_mult())
 		if GameData.berserker_mult > 0.0 and GameData.hp <= GameData.max_hp * 0.40:
 			dmg = int(float(dmg) * (1.0 + GameData.berserker_mult))
 		dmg = _apply_glint_weapon_bonuses(dmg, enemy)
 		enemy.on_hit(facing, dmg, false, self)
+		# Attack-variety knockback override (light attacks only -- heavy
+		# and plunge aren't part of this rotation). on_hit() above already
+		# set the weapon's own default _pending_knockback synchronously
+		# (hit_handler.gd's on_hit() writes it before its first await, so
+		# it's already landed by the time this line runs) -- overwriting it
+		# here replaces that default with the variety's own vector instead
+		# of stacking on top of it, UNLESS the variety is delayed (sword/
+		# hammer's literal-upward Swing Down), in which case the default
+		# stays for now and the override lands KNOCKUP_DELAY later instead.
+		# .set() instead of a direct write since not every on_hit() target
+		# declares this field (voltangler_lantern.gd's own on_hit() doesn't,
+		# for instance) -- same safety hit_handler.gd's own juggle-float
+		# arming already relies on.
+		if _is_light_variety_swing and is_instance_valid(enemy) and enemy.get("hp") != null and enemy.hp > 0:
+			var variety_knockback: Vector2 = Vector2.INF
+			var knockback_delay: float = 0.0
+			# 2026-09-07, user explicit: "lets name this knockup_special_
+			# float. applied to only[:] fist/sword/chain claw/spear/
+			# warhammer swing up, sword heavy" -- base_enemy.gd otherwise
+			# has no way to tell WHICH attack caused a given upward
+			# knockback, only the vector itself, so every upward hit
+			# (including a plain weapon's own base knockback_y) was
+			# triggering the floaty arc. This tag opts specific attacks in
+			# explicitly; always set (true or false) below so a stale
+			# `true` from an earlier qualifying hit can never leak into a
+			# later non-qualifying one.
+			var is_special_float: bool = false
+			if _current_swing_is_air:
+				match _current_air_variety:
+					AirAttackVariety.SLAM_DOWN:
+						variety_knockback = SLAM_DOWN_KNOCKBACK
+						# 2026-12-23, user explicit: "when air slam down in
+						# chain claw, have elana dash down as well" + "does
+						# the plunge attack at landing too" -- reuses the
+						# existing plunge-attack mechanic wholesale instead
+						# of building a parallel dash system: _start_plunge()
+						# already does "fall fast at PLUNGE_SPEED_CHAIN,
+						# land, trigger _on_plunge_land()'s AOE damage"
+						# exactly. Deferred a frame since this fires from
+						# inside the hit handler while attack()'s own
+						# coroutine for THIS swing is still finishing up --
+						# starting the plunge state immediately here would
+						# have it fighting attack()'s own is_attacking/
+						# _hit_this_swing bookkeeping for the same swing.
+						if GameData.current_weapon == "chain_claw":
+							call_deferred("_start_plunge")
+					AirAttackVariety.AIR_THRUST:
+						# 2026-12-23, user explicit: "remove the knockback on
+						# the air thrust" -- it was fighting the attach-to-
+						# front-edge snap right below (enemy gets teleported
+						# in front of her, then immediately shoved away by
+						# this same hit's own knockback). Explicit zero, not
+						# left unset -- unset would fall back to the
+						# weapon's own default knockback instead of truly
+						# having none.
+						variety_knockback = Vector2.ZERO
+			else:
+				match GameData.current_weapon:
+					"fist":
+						match _current_attack_variety:
+							GroundAttackVariety.SWING_UP:
+								variety_knockback = FIST_SWING_UP_KNOCKBACK
+								is_special_float = true
+							GroundAttackVariety.SWING_DOWN:
+								variety_knockback = Vector2(facing * FIST_SWING_DOWN_KNOCKBACK, 0.0)
+					"sword":
+						match _current_attack_variety:
+							GroundAttackVariety.SWING_UP:
+								variety_knockback = Vector2(0.0, -SWORD_SWING_UP_KNOCKUP)
+								is_special_float = true
+							GroundAttackVariety.SWING_DOWN:
+								variety_knockback = Vector2(0.0, -SWORD_SWING_DOWN_KNOCKUP)
+								knockback_delay = KNOCKUP_DELAY
+							GroundAttackVariety.SWEEP:
+								var away_dir: float = sign(enemy.global_position.x - global_position.x)
+								if away_dir == 0.0:
+									away_dir = float(facing)
+								variety_knockback = Vector2(away_dir * SWORD_SWEEP_KNOCKBACK, 0.0)
+							GroundAttackVariety.GROUND_THRUST:
+								variety_knockback = Vector2(facing * SWORD_GROUND_THRUST_KNOCKBACK, 0.0)
+					"chain_claw":
+						match _current_attack_variety:
+							GroundAttackVariety.SWING_UP:
+								variety_knockback = Vector2(facing * CHAIN_CLAW_SWING_UP_KNOCKBACK, -CHAIN_CLAW_SWING_UP_KNOCKUP)
+								is_special_float = true
+								# Elana rises with the hit too -- guarded so a
+								# hitbox that somehow catches more than one
+								# enemy this swing only launches her once.
+								if not _self_rise_applied_this_swing:
+									_self_rise_applied_this_swing = true
+									# Normal gravity on the way up (a plain velocity
+									# assignment arcs her like a jump) -- the peak
+									# gets a flat hang instead, see
+									# _physics_process()'s own comment and
+									# CHAIN_CLAW_RISE_HANGTIME.
+									velocity.y = -CHAIN_CLAW_SWING_UP_SELF_RISE
+									_chain_claw_rise_watching = true
+									# User explicit: "disable attack for 0.2
+									# seconds after swing up" -- a plain lock
+									# timer checked alongside the other
+									# attack-input gates, doesn't touch
+									# is_attacking itself (that's still owned
+									# by the normal windup/cooldown pacing).
+									_chain_claw_rise_lock_timer = CHAIN_CLAW_RISE_LOCK_DURATION
+							GroundAttackVariety.SWEEP:
+								var cc_away: float = sign(enemy.global_position.x - global_position.x)
+								if cc_away == 0.0:
+									cc_away = float(facing)
+								var half_width: float = (GameData.weapon_hitbox_size.x * SWEEP_HITBOX_WIDTH_MULT) * 0.5
+								var t: float = clamp(abs(enemy.global_position.x - global_position.x) / max(1.0, half_width), 0.0, 1.0)
+								var mag: float = lerp(CHAIN_CLAW_SWEEP_KNOCKBACK_MAX, CHAIN_CLAW_SWEEP_KNOCKBACK_MIN, t)
+								variety_knockback = Vector2(cc_away * mag, 0.0)
+							# GROUND_THRUST intentionally has no override --
+							# chain_claw's own base knockback is already
+							# (0,0) ("Yank" utility weapon, no knockback by
+							# design), so this variety just deals damage.
+					"spear":
+						match _current_attack_variety:
+							GroundAttackVariety.SWING_UP:
+								variety_knockback = Vector2(0.0, -SPEAR_SWING_UP_KNOCKUP)
+								is_special_float = true
+								knockback_delay = SPEAR_SWING_UP_DELAY
+							GroundAttackVariety.SWEEP:
+								var sp_away: float = sign(enemy.global_position.x - global_position.x)
+								if sp_away == 0.0:
+									sp_away = float(facing)
+								variety_knockback = Vector2(sp_away * SPEAR_SWEEP_KNOCKBACK, 0.0)
+							GroundAttackVariety.GROUND_THRUST:
+								variety_knockback = Vector2(facing * SPEAR_GROUND_THRUST_KNOCKBACK, 0.0)
+					"warhammer":
+						match _current_attack_variety:
+							GroundAttackVariety.SWING_UP:
+								variety_knockback = Vector2(facing * HAMMER_SWING_UP_KNOCKBACK, -HAMMER_SWING_UP_KNOCKUP)
+								is_special_float = true
+							GroundAttackVariety.SWING_DOWN:
+								variety_knockback = Vector2(facing * HAMMER_SWING_DOWN_KNOCKBACK, -HAMMER_SWING_DOWN_KNOCKUP)
+								knockback_delay = KNOCKUP_DELAY
+			if variety_knockback != Vector2.INF:
+				# 2026-12-23, real bug found via the juggle-trigger log
+				# (user: "spear did not trigger any juggle"): setting
+				# _pending_knockup_special_float immediately here, even for
+				# a DELAYED knockback, raced against hit_handler.gd's own
+				# instant base-weapon knockback from on_hit() (called
+				# earlier this same function) -- that instant hit got
+				# processed first and cleared the flag before the real
+				# delayed knockup ever arrived, so the floaty arc never saw
+				# it as special_float by the time it actually landed. Now
+				# only set immediately for the non-delayed case; the
+				# delayed case passes it through to _apply_delayed_knockback
+				# so both land together, atomically, when the delay ends.
+				if knockback_delay > 0.0:
+					_apply_delayed_knockback(enemy, variety_knockback, knockback_delay, is_special_float)
+				else:
+					enemy.set("_pending_knockup_special_float", is_special_float)
+					enemy.set("_pending_knockback", variety_knockback)
+			# 2026-12-23, user explicit: "also make swing down be an aoe
+			# attack. 1.5 damage on the attackbox and .4 damage to 10%
+			# attack range around the attackbox" -- the 1.5 is the existing
+			# HAMMER_SWING_DOWN_DAMAGE_MULT (already applied to `enemy`,
+			# the main target, via the normal dmg/on_hit() path above);
+			# this adds a separate splash to anyone caught only in a 10%-
+			# padded band around the hitbox (not already hit by the normal
+			# overlap check, which already covers the box itself).
+			if GameData.current_weapon == "warhammer" and not _current_swing_is_air and _current_attack_variety == GroundAttackVariety.SWING_DOWN:
+				_warhammer_swing_down_aoe()
+			# 2026-12-23, user explicit: "the enemies hit by dash will be
+			# nudged to the front of the weapon attackbox" -- Air Thrust
+			# dashes HER forward, which can leave the enemy behind/beside
+			# her instead of in front, breaking the "keep attacking the same
+			# target mid-air" flow. Snaps the hit enemy to the front edge of
+			# her current (air-scaled) hitbox the instant the hit lands, so
+			# she's lined up for an immediate follow-up regardless of where
+			# the dash/knockback left either of them.
+			if _current_swing_is_air and _current_air_variety == AirAttackVariety.AIR_THRUST:
+				# 2026-12-23, user explicit: "just fucking attach the enemy
+				# hit to the end of the weapon without any fucking juggle or
+				# physics to hold it. just follow the fucking weapon position
+				# until the thrust ends and return whatever it has!" --
+				# abandoned the one-shot snap + juggle/knockup-override
+				# approach entirely (kept fighting leftover gravity/physics
+				# state from other systems). Just stores the hit enemy here;
+				# _physics_process()'s own air_thrust tick block forcibly
+				# overwrites its position every frame for as long as
+				# _air_thrust_timer is running, completely bypassing
+				# gravity/velocity/juggle/knockup -- none of that can fight a
+				# position that's being reset every single frame regardless.
+				# The moment the timer ends, the reference is just dropped
+				# and whatever physics state the enemy is actually in takes
+				# over normally -- no cleanup, no override, nothing special.
+				# 2026-12-23, user explicit: Chain Claw stays single-target
+				# (replaces its one slot each hit); Sword/Spear accumulate
+				# so every enemy this swing connects with gets held.
+				if GameData.current_weapon == "chain_claw":
+					_air_thrust_held_enemies = [enemy]
+				else:
+					if not _air_thrust_held_enemies.has(enemy):
+						_air_thrust_held_enemies.append(enemy)
 		if is_heavy_attack and GameData.current_weapon == "warhammer":
 			add_camera_trauma(0.5)
 		GameData.glint_register_hit()
@@ -917,6 +1364,53 @@ func _glint_chain_arc(source: Node) -> void:
 # all derive from this with their own multiplier.
 func _melee_base_damage(mult: float = 1.0) -> int:
 	return int(float(GameData.get_attack_damage()) * GameData.get_weapon_power() * GameData.damage_multiplier * mult)
+
+# Per-weapon-per-variety damage multiplier, applied only to light attacks
+# (see the is_light_variety_swing guard at the call site). Attack Base
+# always returns 1.0 -- no weapon's spec changed its own base damage.
+func _get_variety_damage_mult() -> float:
+	if _current_swing_is_air:
+		return 1.0
+	match GameData.current_weapon:
+		"fist":
+			match _current_attack_variety:
+				GroundAttackVariety.SWING_UP: return FIST_SWING_UP_DAMAGE_MULT
+				GroundAttackVariety.SWING_DOWN: return FIST_SWING_DOWN_DAMAGE_MULT
+		"sword":
+			match _current_attack_variety:
+				GroundAttackVariety.SWEEP: return SWORD_SWEEP_DAMAGE_MULT
+				GroundAttackVariety.SWING_UP: return SWORD_SWING_UP_DAMAGE_MULT
+				GroundAttackVariety.SWING_DOWN: return SWORD_SWING_DOWN_DAMAGE_MULT
+				GroundAttackVariety.GROUND_THRUST: return SWORD_GROUND_THRUST_DAMAGE_MULT
+		"chain_claw":
+			match _current_attack_variety:
+				GroundAttackVariety.SWEEP: return CHAIN_CLAW_SWEEP_DAMAGE_MULT
+				GroundAttackVariety.SWING_UP: return CHAIN_CLAW_SWING_UP_DAMAGE_MULT
+				GroundAttackVariety.GROUND_THRUST: return CHAIN_CLAW_GROUND_THRUST_DAMAGE_MULT
+		"spear":
+			match _current_attack_variety:
+				GroundAttackVariety.SWEEP: return SPEAR_SWEEP_DAMAGE_MULT
+				GroundAttackVariety.SWING_UP: return SPEAR_SWING_UP_DAMAGE_MULT
+				GroundAttackVariety.GROUND_THRUST: return SPEAR_GROUND_THRUST_DAMAGE_MULT
+		"warhammer":
+			match _current_attack_variety:
+				GroundAttackVariety.SWING_UP: return HAMMER_SWING_UP_DAMAGE_MULT
+				GroundAttackVariety.SWING_DOWN: return HAMMER_SWING_DOWN_DAMAGE_MULT
+	return 1.0
+
+# Sword/hammer's literal-upward Swing Down -- user explicit: "literally
+# upward, but... add delay to knock up by 0.12 seconds." Fire-and-forget
+# (same shape as _release_air_hangtime()) so it doesn't block the rest of
+# the swing/hit-resolution loop while it waits.
+func _apply_delayed_knockback(enemy: Node, kb: Vector2, delay: float, is_special_float: bool = false) -> void:
+	await get_tree().create_timer(delay).timeout
+	if is_instance_valid(enemy) and enemy.get("hp") != null and enemy.hp > 0:
+		# 2026-12-23, real bug found -- see the call site's own comment.
+		# Set together, right before the knockback itself, so nothing can
+		# consume/clear the flag in between this and the instant base-
+		# weapon knockback that already landed earlier.
+		enemy.set("_pending_knockup_special_float", is_special_float)
+		enemy.set("_pending_knockback", kb)
 
 func _apply_glint_weapon_bonuses(dmg: int, enemy: Node) -> int:
 	if GameData.current_weapon == "fist":
@@ -1005,6 +1499,16 @@ func _physics_process(delta):
 			_wall_jump_input_locked = false
 	_auto_stick_timer = max(0.0, _auto_stick_timer - delta)
 	dodge_cooldown = max(0.0, dodge_cooldown - delta)
+	if _variety_window_open:
+		_variety_window_timer -= delta
+		if _variety_window_timer <= 0.0:
+			_variety_window_open = false
+			_chain_claw_base_streak = 0
+			# 2026-12-23, fix: clear fist's no-repeat memory on timeout too,
+			# so the forced-Base swing after a pause doesn't leave a stale
+			# exclusion for the next real roll (see _last_fist_variety).
+			_last_fist_variety = -1
+	_chain_claw_rise_lock_timer = max(0.0, _chain_claw_rise_lock_timer - delta)
 	if GameData.hollowscale_cooldown > 0.0:
 		GameData.hollowscale_cooldown = max(0.0, GameData.hollowscale_cooldown - delta)
 	if GameData.danger_sense_cooldown > 0.0:
@@ -1080,9 +1584,15 @@ func _physics_process(delta):
 		air_dash_timer -= delta
 		velocity.x = AIR_DASH_SPEED * _dash_dir
 		velocity.y = 0.0
+		move_and_slide()
+		# Distance-based spacing (not time-based) so pixels land at a fixed
+		# gap along the line no matter the frame rate, with no visible gaps
+		# even when a frame covers more ground than one spacing step.
+		while global_position.distance_to(_air_dash_last_particle_pos) >= AIR_DASH_TRAIL_SPACING:
+			_air_dash_last_particle_pos += (global_position - _air_dash_last_particle_pos).normalized() * AIR_DASH_TRAIL_SPACING
+			_spawn_air_dash_particle(_air_dash_last_particle_pos)
 		if air_dash_timer <= 0:
 			is_air_dashing = false
-		move_and_slide()
 		return
 
 	# Ground dodge — Shift
@@ -1103,6 +1613,8 @@ func _physics_process(delta):
 		is_air_dashing = true
 		can_air_dash = false
 		air_dash_timer = AIR_DASH_DURATION
+		_air_dash_last_particle_pos = global_position
+		_spawn_air_dash_particle(global_position)
 		velocity.x = AIR_DASH_SPEED * _dash_dir
 		velocity.y = 0.0
 		move_and_slide()
@@ -1117,6 +1629,100 @@ func _physics_process(delta):
 			velocity.y += gravity * delta
 		if _spear_dash_timer <= 0:
 			_spear_dash_speed = 0.0
+		move_and_slide()
+		return
+
+	# Ground Thrust (chain_claw/spear light-attack variety) -- a short,
+	# fixed-distance forward dash Elana does herself, same shape as the
+	# spear heavy dash right above but deliberately separate fields (this
+	# is a different weapon-agnostic mechanic, not spear's own heavy
+	# lunge -- reusing that pair would let the two dashes fight over the
+	# same state if a heavy dash and a Ground Thrust ever overlapped).
+	if _ground_thrust_timer > 0:
+		_ground_thrust_timer -= delta
+		velocity.x = _ground_thrust_speed
+		if not _suppress_gravity:
+			velocity.y += gravity * delta
+		if _ground_thrust_timer <= 0:
+			_ground_thrust_speed = 0.0
+		move_and_slide()
+		return
+
+	# 2026-12-23, Air Thrust's own dash -- user explicit: "make elana also
+	# dash to the direction." Unlike Ground Thrust above, velocity.y is
+	# held flat at 0 for the dash's whole duration (not left to gravity)
+	# so it reads as a clean horizontal line in the air instead of an arc.
+	if _air_thrust_timer > 0:
+		_air_thrust_timer -= delta
+		velocity.x = _air_thrust_speed
+		velocity.y = 0.0
+		# 2026-12-23, user explicit: "just follow the fucking weapon
+		# position until the thrust ends and return whatever it has" --
+		# forcibly overwrites the held enemy's position every physics frame
+		# for as long as this dash lasts, completely bypassing its own
+		# gravity/velocity/juggle/knockup state (none of that matters when
+		# position gets reset every frame regardless). The instant the dash
+		# ends, the reference is dropped with no further cleanup -- whatever
+		# physics state it's actually in just takes over from here.
+		if not _air_thrust_held_enemies.is_empty():
+			var hold_dist: float = $Hitbox/CollisionShape2D.shape.size.x
+			# 2026-12-23, user explicit per-weapon overrides to the
+			# otherwise-shared attach formula below:
+			# - Sword: "after dash, have the enemy positioned behind elana"
+			#   -- same magnitude as the default forward distance, just
+			#   negated.
+			# - Spear: "will not be attached to the tip of weapon but to
+			#   the front of elena" -- the default (full air-scaled hitbox
+			#   width) puts it way out at the tip for a long weapon like
+			#   Spear; a small fixed distance instead.
+			var hold_x: float = facing * hold_dist
+			# 2026-12-23, user explicit: "different offset for each weapon.
+			# idk why they have different positions after air dash but
+			# lets deal with it." Per-weapon Y offset (positive = below her,
+			# negative = above her) alongside the existing per-weapon X
+			# override. Weapons not listed (Fist, Warhammer) fall through
+			# to the shared default.
+			var hold_y: float = AIR_THRUST_HOLD_Y_OFFSET
+			match GameData.current_weapon:
+				"sword":
+					hold_x = facing * -SWORD_AIR_THRUST_ATTACH_DISTANCE
+					hold_y = SWORD_AIR_THRUST_HOLD_Y_OFFSET
+				"spear":
+					hold_x = facing * SPEAR_AIR_THRUST_ATTACH_DISTANCE
+					hold_y = SPEAR_AIR_THRUST_HOLD_Y_OFFSET
+				"chain_claw":
+					hold_y = CHAIN_CLAW_AIR_THRUST_HOLD_Y_OFFSET
+			# 2026-12-23, user explicit: "i want spear to hit multiple on
+			# the air thrust. also on sword" -- every held enemy gets
+			# pinned to the SAME attach point (no spacing between them if
+			# more than one connected this swing; flag if that needs to
+			# change once you see it in motion).
+			for held in _air_thrust_held_enemies:
+				if is_instance_valid(held):
+					held.global_position = global_position + Vector2(hold_x, hold_y)
+		if _air_thrust_timer <= 0:
+			# 2026-12-23, user explicit: "for sword and spear, juggle float
+			# upwards after the attachment. so the elevation of enemy would
+			# stay almost the same when hit again with the air thrust" --
+			# without this, gravity takes right back over on release and
+			# each chained Air Thrust would catch the enemy a bit lower
+			# than the last. A gentle upward nudge keeps height roughly
+			# stable across a combo instead -- applied to every held enemy.
+			if GameData.current_weapon == "sword" or GameData.current_weapon == "spear":
+				for held in _air_thrust_held_enemies:
+					if is_instance_valid(held) and "velocity" in held:
+						held.velocity.y = AIR_THRUST_RELEASE_FLOAT_UP_SPEED
+			_air_thrust_speed = 0.0
+			_air_thrust_held_enemies.clear()
+			move_and_slide()
+			# 2026-12-23, user explicit: "for the sword air thrust, add a
+			# line from original position to the end position. like a
+			# streak from the dash." Scoped to Sword only, captured at
+			# dash-end (after this frame's own move_and_slide() so the end
+			# point is her real final position, not one frame stale).
+			if GameData.current_weapon == "sword":
+				_spawn_air_thrust_streak(_air_thrust_start_pos, global_position)
+			return
 		move_and_slide()
 		return
 
@@ -1182,6 +1788,30 @@ func _physics_process(delta):
 	# Without these gates, diving into water left stray ground/air physics
 	# fighting the swim controls (dashing used to fall through to air-dash's
 	# zero-gravity straight-line burst underwater, for example).
+	# 2026-12-23, user explicit: "give her some float time too so i can react
+	# in time and not fall imediately like the enemy float when knocked up"
+	# -- Chain Claw's self-rise used normal gravity the whole arc (by
+	# original design, see its own comment), so she'd start falling again
+	# the instant she stopped rising, same as a plain jump. Catches the
+	# exact top of the arc (velocity.y crossing from still-rising to
+	# falling) and freezes gravity there for a flat window instead of
+	# building the enemy's full eased-curve system for her too -- simpler,
+	# same "pause at the peak" feel.
+	if _chain_claw_rise_watching and velocity.y >= 0.0:
+		_chain_claw_rise_watching = false
+		_suppress_gravity = true
+		# Bumps the OTHER hangtime system's id too -- attack()'s own
+		# end-of-swing check already unconditionally armed a generic
+		# _release_air_hangtime() for this same swing (it only checks "is
+		# she airborne with a landed hit," which this self-rise already
+		# satisfies) using whatever hangtime_duration that formula came out
+		# to -- without invalidating it, that unrelated release could fire
+		# at some uncoordinated point and clear _suppress_gravity early,
+		# cutting this peak-hang short. Same invalidation trick already
+		# used when a new attack interrupts an old air-hangtime release.
+		_air_hangtime_id += 1
+		_chain_claw_rise_hangtime_id += 1
+		_release_chain_claw_rise_hangtime(CHAIN_CLAW_RISE_HANGTIME, _chain_claw_rise_hangtime_id)
 	if _in_water:
 		var vertical_input := 0.0
 		if Input.is_action_pressed("move_up"):
@@ -1199,7 +1829,17 @@ func _physics_process(delta):
 	is_blocking = Input.is_action_pressed("block") and not is_stunned and not is_attacking \
 			and not is_plunge_attacking and not is_charging and not (GameData.transform_delay_timer > 0.0)
 
-	var direction = 0.0 if (is_stunned or is_blocking or _casting_herb_skill or is_heavy_attack) else Input.get_axis("move_left", "move_right")
+	# 2026-09-06, user explicit: "can you not make elana move when air
+	# attacking and in hangtime... like directional movement not allowed" --
+	# is_attacking (the light attack) was never in this gate at all, unlike
+	# is_heavy_attack right next to it -- she could always freely drift
+	# during a swing, grounded or airborne. Scoped to airborne only (ground
+	# light attacks keep their existing movement, untouched) via `and not
+	# is_on_floor()`. is_attacking stays true for the ENTIRE attack()
+	# function including the new post-swing hangtime wait (only clears at
+	# the very end), so this one check locks movement through both the
+	# swing itself and the hangtime that follows it, not just the swing.
+	var direction = 0.0 if (is_stunned or is_blocking or _casting_herb_skill or is_heavy_attack or (is_attacking and not is_on_floor())) else Input.get_axis("move_left", "move_right")
 
 	# not _touching_water_wide below (not the narrower _in_water) — otherwise
 	# swimming up to any solid wall grants a full-strength wall-jump,
@@ -1323,6 +1963,12 @@ func _near_solid_terrain() -> bool:
 	return false
 
 func _draw() -> void:
+	# 2026-12-23, real bug found: _draw_hitbox_debug() used to be called
+	# AFTER this function's own early return below (which only continues
+	# past it while the Elec aim-cone is active) -- so the hitbox debug
+	# draw never actually ran under normal (non-Elec) play. Moved above
+	# the early return so it always gets a chance to run.
+	_draw_hitbox_debug()
 	if not (GameData.elemental_active and GameData.elemental_element == "elec"):
 		return
 	var RANGE: float = _elec_bolt_range()
@@ -1335,12 +1981,43 @@ func _draw() -> void:
 	draw_line(Vector2.ZERO, Vector2.from_angle(base_angle + HALF_RAD) * RANGE, line_col, 1.0)
 	draw_arc(Vector2.ZERO, RANGE, base_angle - HALF_RAD, base_angle + HALF_RAD, 32, arc_col, 2.0)
 
+# 2026-12-23, user explicit: "add a toggle to show hitboxes on all weapon
+# when attacking. have a dev toggle for it" -- Godot doesn't render
+# CollisionShape2D at runtime on its own, so this draws a plain outline
+# matching the Hitbox's actual current shape/position whenever it's
+# monitoring (i.e. whenever a swing could actually land), for every
+# weapon/variety -- including the stretched Ground Thrust override above,
+# which is exactly what prompted this toggle.
+func _draw_hitbox_debug() -> void:
+	if not GameData.dev_show_hitboxes or not $Hitbox.monitoring:
+		return
+	var shape: RectangleShape2D = $Hitbox/CollisionShape2D.shape
+	# 2026-12-23, real bug found (user: "the hitbox isnt correct") -- $Hitbox
+	# itself (not just its CollisionShape2D child) gets repositioned for
+	# facing by _update_facing_from_mouse() (0.0 facing right, -hb_width
+	# facing left) and by several attack-specific overrides elsewhere (heavy
+	# spin, etc.). This used to only read the child's own local offset,
+	# silently ignoring $Hitbox's position -- so the drawn box never
+	# reflected facing or those overrides at all. Both are children of
+	# Elana (this script's own node), so summing their local positions gives
+	# the correct offset in Elana's own _draw() space.
+	var center: Vector2 = $Hitbox.position + $Hitbox/CollisionShape2D.position
+	var rect := Rect2(center - shape.size / 2.0, shape.size)
+	# 2026-12-23, user explicit: "show opacity for the hitbox a lil bit" --
+	# a thin outline alone was too subtle to read at a glance; filled with
+	# low alpha plus a solid-edge outline on top for definition.
+	draw_rect(rect, Color(1.0, 0.1, 0.1, 0.25), true)
+	draw_rect(rect, Color(1.0, 0.1, 0.1, 0.9), false, 2.0)
+
 func _process(delta):
 	_update_sprite(delta)
 	_update_camera_zoom(delta)
 	_update_camera_lock(delta)
 	_update_camera_shake(delta)
 	_update_elec_redraw()
+	_count_nearby_enemies()  # temp diagnostic call -- logs on change, see its own comment
+	if GameData.dev_show_hitboxes:
+		queue_redraw()
 	_tick_passives(delta)
 	_tick_status_effects(delta)
 	_tick_scout_weapon_drain(delta)
@@ -1554,6 +2231,11 @@ func _handle_attack_input(delta: float) -> void:
 	# Mantrap), not just one.
 	if (is_stunned and not is_trapped) or is_blocking:
 		return
+	# User explicit: "disable attack for 0.2 seconds after swing up" (chain
+	# claw's self-rise) -- a plain post-rise lockout, separate from the
+	# normal is_attacking/cooldown gate below.
+	if _chain_claw_rise_lock_timer > 0.0:
+		return
 	# Wall-jumping (the same commitment window _update_facing_from_mouse()
 	# already locks facing during) locks out attacking entirely, except
 	# she can still charge into Chain Claw's heavy attack (the hook) —
@@ -1579,9 +2261,25 @@ func _handle_attack_input(delta: float) -> void:
 			attack()
 	if not _in_water and not is_attacking and not is_plunge_attacking and not is_charging and not transforming:
 		if Input.is_action_pressed("attack"):
-			charge_timer += delta
-			if charge_timer >= CHARGE_THRESHOLD:
-				is_charging = true
+			# 2026-12-23, user explicit: "down + plunge + airborne" -- the
+			# just_pressed check above only catches a plunge if move_down
+			# was ALREADY held on the exact frame attack was first pressed;
+			# if the down press landed a moment later (or the first press
+			# happened to fire on a frame where is_on_floor() was still
+			# momentarily true, e.g. right as a knockup launch starts),
+			# holding attack afterward just silently built toward a heavy-
+			# attack charge instead -- not what you want when you're
+			# clearly going for a plunge. Now checked continuously every
+			# frame the attack button is held: airborne + holding down
+			# always diverts into a plunge instead of accumulating charge,
+			# regardless of what the single just_pressed frame saw.
+			if not is_on_floor() and not _in_water and Input.is_action_pressed("move_down"):
+				charge_timer = 0.0
+				_start_plunge()
+			else:
+				charge_timer += delta
+				if charge_timer >= CHARGE_THRESHOLD:
+					is_charging = true
 		else:
 			charge_timer = 0.0
 
@@ -1589,7 +2287,12 @@ func _update_facing_from_mouse() -> void:
 	# Fully web-wrapped also locks facing (2026-08-22, user request: "hold
 	# directional movement too. so she cant face left or right") -- same
 	# guard style as the other lock windows here, just one more condition.
-	if web_wrap < 1.0 and not is_plunge_attacking and not _is_spinning and not _wall_jump_input_locked:
+	# 2026-12-23, user explicit: "flip the sprite for the thrust" -- Ground
+	# Thrust had no lock here at all, so facing (and the sprite with it)
+	# could flip mid-dash off live mouse position even though her actual
+	# dash velocity (locked in at swing start) never changes direction --
+	# same lock shape as the other special-movement states below.
+	if web_wrap < 1.0 and not is_plunge_attacking and not _is_spinning and not _wall_jump_input_locked and _ground_thrust_timer <= 0.0:
 		var mouse_pos = get_global_mouse_position()
 		var hb_width = _override_hitbox_size.x if _override_hitbox_size.x > 0 else GameData.weapon_hitbox_size.x
 		if mouse_pos.x > global_position.x:
@@ -1742,34 +2445,565 @@ func _spawn_shockwave() -> void:
 	sw.source = self
 	get_parent().add_child(sw)
 
+# 2026-09-06, per-weapon rosters/rules given by the user (user explicit:
+# "bring back variety to fist" -- the fist exclusion from the previous
+# pass is gone). Random roll within whatever pool applies -- see this
+# file's own header comment above GroundAttackVariety for the full
+# per-weapon breakdown and why hammer/chain_claw are special-cased here.
+# 2026-12-23, user explicit: full weighted-pool rework for Sword/Chain
+# Claw/Spear/Warhammer -- each now has its own enemy-count-based (and, for
+# Sword/Chain Claw/Spear, low-HP-based) weight table instead of a flat
+# random pick. Fist and the chain_claw pre-unlock gate are untouched.
+const NEARBY_ENEMY_RADIUS: float = 65.0  # user explicit: "make enemy detection counter radius be 65"
+const LOW_HP_THRESHOLD: float = 0.20
+var _last_nearby_enemy_count_logged: int = -1  # temp diagnostic, see _count_nearby_enemies()
+
+# 2026-12-23, user explicit: "lets not do varieties if no enemies within
+# the attackbox." Real bug found via direct comparison against an actual
+# landed hit (user: "its the hangtime from the base air attack" despite
+# this check saying nothing was in range): treating each enemy as a bare
+# point at its global_position ignores that its real hittable body is its
+# Hurtbox child's own collision shape, which can be considerably larger
+# than and offset from that root point (training_dummy.gd's own Hurtbox is
+# 20x40, centered 20px above its root) -- a real overlap was landing well
+# outside what a point-check could ever see. Does a real rect-vs-rect
+# check against each enemy's actual Hurtbox shape now, same as the genuine
+# collision system, instead of approximating with a bare point. Falls back
+# to a small generic box for anything without a recognizable Hurtbox setup.
+# 2026-12-23, see the hangtime check's own comment -- true if at least one
+# enemy hit this swing is currently airborne (duck-typed is_on_floor()
+# check, same safety pattern used elsewhere for optional methods/fields).
+func _any_hit_enemy_airborne() -> bool:
+	for e in _hit_this_swing:
+		if is_instance_valid(e) and e.has_method("is_on_floor") and not e.is_on_floor():
+			return true
+	return false
+
+func _enemy_in_attack_range(in_air: bool) -> bool:
+	return _attack_range_enemy_states(in_air)["any_enemy"]
+
+# 2026-12-23, user explicit: "if elana is airborne no enemy is airborne
+# (all is on floor) it does not do the air attack instead... and instead
+# do ground attacks" -- shared by _enemy_in_attack_range() (just the
+# any_enemy fact) and attack()'s own ground-vs-air override (needs
+# any_airborne too), same box/overlap logic either way.
+func _attack_range_enemy_states(in_air: bool) -> Dictionary:
+	var size: Vector2 = _get_air_hitbox_size() if in_air else GameData.weapon_hitbox_size
+	var half: Vector2 = size * 0.5
+	var center: Vector2 = global_position + Vector2(facing * half.x, 0.0)
+	var my_rect := Rect2(center - half, size)
+	var any_enemy := false
+	var any_airborne := false
+	for e in get_tree().get_nodes_in_group("enemies"):
+		if not is_instance_valid(e) or not (e is Node2D):
+			continue
+		if my_rect.intersects(_enemy_hurtbox_rect(e)):
+			any_enemy = true
+			if e.has_method("is_on_floor") and not e.is_on_floor():
+				any_airborne = true
+	return {"any_enemy": any_enemy, "any_airborne": any_airborne}
+
+# Real Hurtbox-shape rect for an enemy, falling back to a small generic
+# box around its origin if it doesn't have the expected Hurtbox/
+# CollisionShape2D/RectangleShape2D setup.
+func _enemy_hurtbox_rect(e: Node2D) -> Rect2:
+	var hurtbox: Node = e.get_node_or_null("Hurtbox")
+	if hurtbox != null:
+		for child in hurtbox.get_children():
+			if child is CollisionShape2D and child.shape is RectangleShape2D:
+				var hb_size: Vector2 = child.shape.size
+				var hb_center: Vector2 = e.global_position + hurtbox.position + child.position
+				return Rect2(hb_center - hb_size * 0.5, hb_size)
+	var fallback_size := Vector2(20.0, 20.0)
+	return Rect2(e.global_position - fallback_size * 0.5, fallback_size)
+
+func _count_nearby_enemies() -> int:
+	var count := 0
+	for enemy in get_tree().get_nodes_in_group("enemies"):
+		if is_instance_valid(enemy) and enemy is Node2D and global_position.distance_to(enemy.global_position) <= NEARBY_ENEMY_RADIUS:
+			count += 1
+	# 2026-12-23, temp diagnostic -- user: "idk if the detection works. can
+	# you log enemies in radius whenever number is updated?" Only logs when
+	# the count actually CHANGES (not every call) so it doesn't spam every
+	# swing. Remove once confirmed.
+	if count != _last_nearby_enemy_count_logged:
+		_last_nearby_enemy_count_logged = count
+		var _line: String = "[NearbyEnemies] count=%d (radius=%.0f)" % [count, NEARBY_ENEMY_RADIUS]
+		print(_line)
+		GameData.dev_log(_line)
+	return count
+
+# Generic weighted roll. `exclude`, when given, removes that key from the
+# pool before rolling (anti-repeat) -- the remaining weights are used as-is
+# for the roll (equivalent to renormalizing, since a weighted roll only
+# cares about relative proportions, not the absolute sum).
+func _weighted_pick(weights: Dictionary, exclude: int = -1) -> int:
+	var pool: Dictionary = weights.duplicate()
+	if exclude != -1 and pool.has(exclude) and pool.size() > 1:
+		pool.erase(exclude)
+	var total: float = 0.0
+	for w in pool.values():
+		total += w
+	var roll: float = randf() * total
+	var cumulative: float = 0.0
+	for key in pool.keys():
+		cumulative += pool[key]
+		if roll < cumulative:
+			return key
+	return pool.keys()[pool.size() - 1]
+
+func _sword_ground_weights() -> Dictionary:
+	if GameData.hp < GameData.max_hp * LOW_HP_THRESHOLD:
+		return {
+			GroundAttackVariety.BASE: 15.0, GroundAttackVariety.SWING_UP: 15.0,
+			GroundAttackVariety.SWING_DOWN: 15.0, GroundAttackVariety.GROUND_THRUST: 40.0,
+			GroundAttackVariety.SWEEP: 15.0,
+		}
+	var n := _count_nearby_enemies()
+	if n < 3:
+		return {
+			GroundAttackVariety.BASE: 25.0, GroundAttackVariety.SWING_UP: 25.0,
+			GroundAttackVariety.SWING_DOWN: 25.0, GroundAttackVariety.GROUND_THRUST: 15.0,
+			GroundAttackVariety.SWEEP: 10.0,
+		}
+	elif n > 6:
+		return {
+			GroundAttackVariety.BASE: 13.75, GroundAttackVariety.SWING_UP: 13.75,
+			GroundAttackVariety.SWING_DOWN: 13.75, GroundAttackVariety.GROUND_THRUST: 13.75,
+			GroundAttackVariety.SWEEP: 45.0,
+		}
+	return {
+		GroundAttackVariety.BASE: 20.0, GroundAttackVariety.SWING_UP: 20.0,
+		GroundAttackVariety.SWING_DOWN: 20.0, GroundAttackVariety.GROUND_THRUST: 20.0,
+		GroundAttackVariety.SWEEP: 20.0,
+	}
+
+# Shared by Chain Claw and Spear -- confirmed identical by the user
+# ("mirrored Chain Claw's numbers exactly").
+func _chain_claw_or_spear_ground_weights() -> Dictionary:
+	if GameData.hp < GameData.max_hp * LOW_HP_THRESHOLD:
+		return {
+			GroundAttackVariety.BASE: 15.0, GroundAttackVariety.SWING_UP: 15.0,
+			GroundAttackVariety.GROUND_THRUST: 55.0, GroundAttackVariety.SWEEP: 15.0,
+		}
+	var n := _count_nearby_enemies()
+	if n < 3:
+		return {
+			GroundAttackVariety.BASE: 20.0, GroundAttackVariety.SWING_UP: 40.0,
+			GroundAttackVariety.GROUND_THRUST: 20.0, GroundAttackVariety.SWEEP: 20.0,
+		}
+	elif n > 6:
+		return {
+			GroundAttackVariety.BASE: 20.0, GroundAttackVariety.SWING_UP: 20.0,
+			GroundAttackVariety.GROUND_THRUST: 20.0, GroundAttackVariety.SWEEP: 40.0,
+		}
+	return {
+		GroundAttackVariety.BASE: 25.0, GroundAttackVariety.SWING_UP: 25.0,
+		GroundAttackVariety.GROUND_THRUST: 25.0, GroundAttackVariety.SWEEP: 25.0,
+	}
+
+# No low-HP override -- that request was specifically "increase the ground
+# thrust of CC and spear," and Warhammer has no Ground Thrust at all.
+func _warhammer_ground_weights() -> Dictionary:
+	var n := _count_nearby_enemies()
+	if n < 3:
+		return {GroundAttackVariety.BASE: 20.0, GroundAttackVariety.SWING_UP: 60.0, GroundAttackVariety.SWING_DOWN: 20.0}
+	elif n > 6:
+		return {GroundAttackVariety.BASE: 20.0, GroundAttackVariety.SWING_UP: 20.0, GroundAttackVariety.SWING_DOWN: 60.0}
+	return {GroundAttackVariety.BASE: 33.0, GroundAttackVariety.SWING_UP: 33.0, GroundAttackVariety.SWING_DOWN: 34.0}
+
+func _pick_ground_variety() -> int:
+	if GameData.current_weapon == "warhammer":
+		var picked = _weighted_pick(_warhammer_ground_weights(), _last_hammer_variety)
+		_last_hammer_variety = picked
+		return picked
+	if GameData.current_weapon == "chain_claw":
+		# Needs CHAIN_CLAW_HITS_BEFORE_VARIETY (4) Base swings before the
+		# window opens at all -- counted in attack() itself (_chain_claw_
+		# base_streak), not here; this just checks whether that's satisfied.
+		if _chain_claw_base_streak < CHAIN_CLAW_HITS_BEFORE_VARIETY:
+			return GroundAttackVariety.BASE
+		return _weighted_pick(_chain_claw_or_spear_ground_weights())
+	if GameData.current_weapon == "spear":
+		return _weighted_pick(_chain_claw_or_spear_ground_weights())
+	if GameData.current_weapon == "sword":
+		return _weighted_pick(_sword_ground_weights())
+	if not _variety_window_open:
+		return GroundAttackVariety.BASE
+	# 2026-12-23, split off from sword (used to be one shared pool for both)
+	# -- fist's Sweep removed entirely, user: "i dont even know how that
+	# would look. doesnt make sense." Fist is now Base/Swing Up/Swing Down,
+	# with Base always in the pool (never excluded, can repeat freely) and
+	# only Up/Down barred from firing twice in a row -- see
+	# _last_fist_variety's own comment for why this differs from hammer's
+	# version, which excludes whatever fired last including Base itself.
+	var pool = [GroundAttackVariety.BASE, GroundAttackVariety.SWING_UP, GroundAttackVariety.SWING_DOWN]
+	if _last_fist_variety != -1:
+		pool.erase(_last_fist_variety)
+	var picked = pool[randi() % pool.size()]
+	_last_fist_variety = picked if picked != GroundAttackVariety.BASE else -1
+	return picked
+
+func _pick_air_variety() -> int:
+	# 2026-12-23, real bug found: Chain Claw's 4-hit gate was only ever
+	# checked in _pick_ground_variety() -- this function had no awareness
+	# of it at all, so an airborne Chain Claw swing could roll Slam Down/
+	# Air Thrust after a single hit while grounded swings stayed locked to
+	# Base for 4. Same gate now applies here too (user explicit: "it should
+	# only unlock when hit successful, air or ground").
+	if GameData.current_weapon == "chain_claw" and _chain_claw_base_streak < CHAIN_CLAW_HITS_BEFORE_VARIETY:
+		return AirAttackVariety.BASE
+	# 2026-12-23, user explicit: "i only want for air variety is base and
+	# slam down" (no Air Thrust for Warhammer) -- also fixes a real bug
+	# found along the way: Warhammer's full swing cycle (0.5s windup + 0.2s
+	# swing + ~1.0s cooldown, no attack-speed reduction since its stat is
+	# negative) outlasts the 1-second variety window, so by the time the
+	# next swing was even possible the window had already timed out --
+	# every air swing fell back to Base forever. Ground already has this
+	# same exception (hammer's own branch in _pick_ground_variety() never
+	# checks _variety_window_open either); air just never got it.
+	if GameData.current_weapon == "warhammer":
+		var hammer_air_pool = [AirAttackVariety.BASE, AirAttackVariety.SLAM_DOWN]
+		return hammer_air_pool[randi() % hammer_air_pool.size()]
+	# 2026-12-23, user explicit per-weapon pool changes:
+	# - Fist: "remove base... i want to remove air thrust" -- only Slam
+	#   Down is left, so no roll needed at all, always the same result.
+	# - Sword / Spear: "remove base" -- never falls back to Base even if
+	#   the variety window times out, always rolling the remaining two.
+	# - Chain Claw: "remove base if variety is unlocked" -- Base is still
+	#   forced while still building the 4-hit gate (handled above, before
+	#   this point), but once unlocked it never falls back to Base again
+	#   either, same as Sword/Spear.
+	if GameData.current_weapon == "fist":
+		return AirAttackVariety.SLAM_DOWN
+	if GameData.current_weapon == "sword" or GameData.current_weapon == "spear" or GameData.current_weapon == "chain_claw":
+		# 2026-12-23, user explicit: "make slam down 35% and air thrust 65%"
+		# -- weighted roll replacing the old flat 50/50.
+		return AirAttackVariety.SLAM_DOWN if randf() < AIR_SLAM_DOWN_CHANCE else AirAttackVariety.AIR_THRUST
+	if not _variety_window_open:
+		return AirAttackVariety.BASE
+	var pool = [AirAttackVariety.SLAM_DOWN, AirAttackVariety.AIR_THRUST]
+	return pool[randi() % pool.size()]
+
 func attack():
 	is_attacking = true
 	_hit_this_swing.clear()
-	if not is_on_floor():
+	_self_rise_applied_this_swing = false
+	# 2026-09-06, real bug found (user: "it doesnt reset the hangtime after
+	# the 2nd hit. it falls on the second hit") -- _air_hangtime_id used to
+	# only bump at the END of a swing, when arming that swing's OWN
+	# release. That left a real window open: the entire windup+swing of a
+	# follow-up air attack, during which the PREVIOUS attack's still-
+	# pending _release_air_hangtime() timer could fire with the id
+	# unchanged (it hadn't been bumped yet) and wrongly clear
+	# _suppress_gravity mid-swing, before the new hit even landed to arm
+	# its own fresh release. Bumped here instead, unconditionally, the
+	# instant ANY new attack starts -- invalidates the previous release
+	# immediately regardless of whether this new swing goes on to land a
+	# hit and arm its own.
+	_air_hangtime_id += 1
+	# Attack-variety rotation (backlog: "weapon variety on light attack hit
+	# + air-juggle system") -- picked once here, before the windup, so the
+	# rest of this swing (hitbox sizing, on-hit knockback override) can
+	# just read _current_attack_variety/_current_air_variety. Separate
+	# ground/air rosters, same shared _variety_window_open/_variety_window_timer
+	# since she's never both at once.
+	var _in_air_this_swing := not is_on_floor()
+	# 2026-12-23, user explicit: "if elana is airborne no enemy is airborne
+	# (all is on floor) it does not do the air attack instead and no
+	# hangtime of course as we discussed and instead do ground attacks" --
+	# she's still physically in the air (falling/floating), but if every
+	# enemy actually in range is grounded, this swing is mechanically
+	# treated as a ground attack instead: ground variety pool, ground
+	# hitbox sizing, no air-hover windup suppression, no hangtime (since
+	# hangtime already requires _current_swing_is_air-style airborne logic
+	# further down to even consider it). Only flips to true-ground if
+	# there's actually an enemy there AND none of them are airborne --
+	# an empty-range whiff still goes through the normal air path (which
+	# already forces Base via the eligibility check below).
+	if _in_air_this_swing:
+		var _air_range_state: Dictionary = _attack_range_enemy_states(true)
+		if _air_range_state["any_enemy"] and not _air_range_state["any_airborne"]:
+			_in_air_this_swing = false
+	_current_swing_is_air = _in_air_this_swing
+	# 2026-12-23, user explicit: "lets not do varieties if no enemies
+	# within the attackbox. meaning no hang time too" -- if nothing's
+	# actually in range to hit, the swing is forced to plain Base
+	# regardless of weapon/gate/weighted tables. Hangtime already only
+	# ever triggers on a landed hit (see the hangtime check further down),
+	# so forcing Base on a guaranteed whiff already satisfies "no hangtime"
+	# too, with no extra gating needed there.
+	var _variety_eligible: bool = _enemy_in_attack_range(_in_air_this_swing)
+	if _in_air_this_swing:
+		_current_air_variety = _pick_air_variety() if _variety_eligible else AirAttackVariety.BASE
+		# 2026-12-23, user explicit: "make elana also dash to the direction"
+		# -- same shape as Ground Thrust (fired here at swing start, not
+		# gated on landing a hit), just airborne. Gravity suppressed for the
+		# dash's own duration so it reads as a clean horizontal dash instead
+		# of an arc; _air_thrust_timer's own tick block (physics_process)
+		# restores normal gravity handling once it ends.
+		if _current_air_variety == AirAttackVariety.AIR_THRUST:
+			_air_thrust_speed = (AIR_THRUST_DASH_DISTANCE / GROUND_THRUST_DURATION) * facing
+			_air_thrust_timer = GROUND_THRUST_DURATION
+			_air_thrust_start_pos = global_position
+	else:
+		_current_attack_variety = _pick_ground_variety() if _variety_eligible else GroundAttackVariety.BASE
+		# 2026-12-23, user explicit: "it should only unlock when hit
+		# successful, air or ground. as long as successful" -- the streak
+		# counter itself is now only incremented in _on_hitbox_area_entered()
+		# (a confirmed landed hit), not here at swing-start. See that
+		# function's own comment, and _pick_air_variety()'s matching gate
+		# (air used to bypass this requirement entirely).
+		# Ground Thrust (chain_claw/spear's "Swing Down" replacement) is a
+		# dash Elana does herself -- fired here, at swing start, not gated
+		# on landing a hit (the dash IS the attack motion, same as a real
+		# dash-attack; whiffing is possible).
+		if _current_attack_variety == GroundAttackVariety.GROUND_THRUST:
+			var thrust_distance: float = CHAIN_CLAW_GROUND_THRUST_DISTANCE if GameData.current_weapon == "chain_claw" else (SWORD_GROUND_THRUST_DISTANCE if GameData.current_weapon == "sword" else SPEAR_GROUND_THRUST_DISTANCE)
+			_ground_thrust_speed = (thrust_distance / GROUND_THRUST_DURATION) * facing
+			_ground_thrust_timer = GROUND_THRUST_DURATION
+	# 2026-09-06, user requested dev-testing indicator: "show an indicator
+	# of what variety is being done. show it as logs." Enum key name via
+	# .keys() (GDScript exposes an enum's names in declaration order)
+	# rather than the raw int, so this reads directly instead of needing a
+	# lookup.
+	if _in_air_this_swing:
+		var _air_log_line: String = "[AttackVariety] AIR " + AirAttackVariety.keys()[_current_air_variety]
+		print(_air_log_line)
+		GameData.dev_log(_air_log_line)
+	else:
+		var _ground_log_line: String = "[AttackVariety] GROUND " + GroundAttackVariety.keys()[_current_attack_variety]
+		print(_ground_log_line)
+		GameData.dev_log(_ground_log_line)
+	_variety_window_open = true
+	_variety_window_timer = VARIETY_WINDOW_DURATION
+	if _in_air_this_swing:
 		velocity.y = 0.0
 		_suppress_gravity = true
 	# 100% slower (double every timing) while in water — captured once at
 	# the start of the swing, not re-checked mid-await, so surfacing
 	# mid-swing doesn't yank the timing out from under an in-progress hit.
 	var water_mult = 2.0 if _in_water else 1.0
-	match GameData.current_weapon:
-		"warhammer":
-			await get_tree().create_timer(0.5 * water_mult).timeout
-		"spear":
-			await get_tree().create_timer(0.5 * water_mult).timeout
-		_:
-			await get_tree().create_timer(ATTACK_WINDUP * water_mult).timeout
-	$Hitbox/CollisionShape2D.shape.size = GameData.weapon_hitbox_size
-	$Hitbox/CollisionShape2D.position.x = GameData.weapon_hitbox_size.x / 2.0
-	$Hitbox.monitoring = true
-	if GameData.shockwave_pct > 0.0:
-		_spawn_shockwave()
-	await get_tree().create_timer(GameData.weapon_swing_window * water_mult).timeout
-	$Hitbox.monitoring = false
-	_suppress_gravity = false
+	# 2026-12-23, user explicit: "enable the hitbox while dashing on the
+	# thrust. not after the thrust" -- Spear's Ground Thrust used to wait
+	# through the normal windup (0.2s) before the hitbox ever turned on,
+	# by which point the 0.15s dash had already fully finished (windup >
+	# dash duration, confirmed no overlap). This skips that shared windup
+	# entirely for this one variety: hitbox goes live immediately at swing
+	# start (same instant the dash begins) and stays on for the dash's own
+	# duration instead. Also covers Sword now ("id like to add a ground
+	# thrust too to sword") -- Sword's normal windup (0.15s) sits right at
+	# the dash's own 0.15s duration, same risk of missing entirely.
+	if not _in_air_this_swing and (GameData.current_weapon == "spear" or GameData.current_weapon == "sword") and _current_attack_variety == GroundAttackVariety.GROUND_THRUST:
+		# 2026-12-23, real bug found (user: "is it relative to where elana is
+		# facing? if not you are stupid as fuck") -- a flat constant here is
+		# NOT facing-safe. $Hitbox's own position (set every frame by
+		# _update_facing_from_mouse()) is 0.0 facing right, -hb_width facing
+		# left -- that only mirrors correctly for the ONE value the system
+		# was built around (width/2, the generic forward offset), where
+		# width/2 == hb_width - width/2. Any other constant, like a flat
+		# -20, gives a totally different (and wrong) result for the other
+		# facing direction. Computed properly here instead: facing * D is
+		# the desired offset in world space, then subtracting
+		# $Hitbox.position.x cancels out whatever that parent offset
+		# already contributes, so the final total is exactly facing * D
+		# regardless of which way she's facing.
+		if GameData.current_weapon == "sword":
+			$Hitbox/CollisionShape2D.shape.size = SWORD_GROUND_THRUST_HITBOX_SIZE
+			$Hitbox/CollisionShape2D.position.x = facing * SWORD_GROUND_THRUST_OFFSET - $Hitbox.position.x
+		else:
+			$Hitbox/CollisionShape2D.shape.size = GameData.weapon_hitbox_size
+			$Hitbox/CollisionShape2D.position.x = facing * SPEAR_GROUND_THRUST_OFFSET - $Hitbox.position.x
+		$Hitbox.monitoring = true
+		if GameData.shockwave_pct > 0.0:
+			_spawn_shockwave()
+		await get_tree().create_timer(GROUND_THRUST_DURATION * water_mult).timeout
+		$Hitbox.monitoring = false
+	# 2026-12-23, real bug found (user: attach-to-front-edge log never fired
+	# at all, meaning the hit itself never registered) -- same root cause as
+	# Spear's Ground Thrust above: Air Thrust's hitbox used to wait through
+	# the normal per-weapon windup before turning on, but the dash runs from
+	# swing-start and only lasts 0.15s -- for any weapon with a windup ≥0.15s
+	# (Spear 0.2s, Warhammer 0.5s, Sword right at the edge), she'd already
+	# finish dashing (and fly past wherever the enemy was) before the
+	# hitbox ever went live. Same fix: skip the windup, hitbox live for the
+	# dash's own duration instead.
+	elif _in_air_this_swing and _current_air_variety == AirAttackVariety.AIR_THRUST:
+		$Hitbox/CollisionShape2D.shape.size = _get_air_hitbox_size()
+		$Hitbox/CollisionShape2D.position.x = facing * ($Hitbox/CollisionShape2D.shape.size.x / 2.0) - $Hitbox.position.x
+		$Hitbox.monitoring = true
+		if GameData.shockwave_pct > 0.0:
+			_spawn_shockwave()
+		await get_tree().create_timer(GROUND_THRUST_DURATION * water_mult).timeout
+		$Hitbox.monitoring = false
+	# 2026-12-23, user explicit: "i want the swing down [air slam down] to
+	# be faster. like .75 seconds in total" -- Warhammer's normal pacing
+	# (0.5s windup + 1.0s cooldown, ~1.5s total) is miles too slow for this
+	# one variety. Self-contained and returns early instead of falling
+	# through to the shared tail below, since that tail's final cooldown
+	# wait always uses get_attack_cooldown() (Warhammer's full 1.0s,
+	# unaffected by anything done here) regardless of which variety ran.
+	elif _in_air_this_swing and GameData.current_weapon == "warhammer" and _current_air_variety == AirAttackVariety.SLAM_DOWN:
+		await get_tree().create_timer(WARHAMMER_SLAM_DOWN_WINDUP * water_mult).timeout
+		$Hitbox/CollisionShape2D.shape.size = _get_air_hitbox_size()
+		$Hitbox/CollisionShape2D.position.x = facing * ($Hitbox/CollisionShape2D.shape.size.x / 2.0) - $Hitbox.position.x
+		$Hitbox.monitoring = true
+		if GameData.shockwave_pct > 0.0:
+			_spawn_shockwave()
+		await get_tree().create_timer(WARHAMMER_SLAM_DOWN_SWING_WINDOW * water_mult).timeout
+		$Hitbox.monitoring = false
+		_suppress_gravity = false
+		await get_tree().create_timer(WARHAMMER_SLAM_DOWN_COOLDOWN * water_mult).timeout
+		GameData.check_weapon_depletion()
+		is_attacking = false
+		return
+	else:
+		match GameData.current_weapon:
+			"warhammer":
+				await get_tree().create_timer(0.5 * water_mult).timeout
+			"spear":
+				await get_tree().create_timer(0.2 * water_mult).timeout
+			"sword":
+				await get_tree().create_timer(0.15 * water_mult).timeout
+			_:
+				await get_tree().create_timer(ATTACK_WINDUP * water_mult).timeout
+		# 2026-12-23, user explicit: "can we like have the check on the
+		# time of attack instead so its a AND?" -- the swing-start check
+		# above is unavoidable for Ground Thrust/Air Thrust (their dash
+		# commits immediately), but every variety that reaches this shared
+		# branch (Swing Up/Down, Sweep, Slam Down, Chain Claw's Ground
+		# Thrust) doesn't actually turn its hitbox on until right here,
+		# after the windup -- so it gets re-checked at the real moment of
+		# attack instead of trusting the earlier guess. Catches an enemy
+		# that left range during the windup (swing-start said yes, now no)
+		# just as much as one that entered it (swing-start said no, now
+		# yes) -- either way, re-affirms Base if nothing's actually there
+		# right now.
+		if not _enemy_in_attack_range(_in_air_this_swing):
+			if _in_air_this_swing:
+				_current_air_variety = AirAttackVariety.BASE
+			else:
+				_current_attack_variety = GroundAttackVariety.BASE
+		$Hitbox/CollisionShape2D.shape.size = GameData.weapon_hitbox_size
+		# 2026-12-23, user explicit: "increase the range a.k.a. the attack
+		# box when in air" -- applies to every air variety (Base/Slam Down/
+		# Air Thrust alike), same shared-air-pool scope as everything else
+		# in this system. Scaled before _hitbox_forward_offset is computed
+		# below so the default forward-offset formula (which reads the
+		# shape's own current size, not GameData's unscaled base value)
+		# stays correctly centered on the now-larger box.
+		if _in_air_this_swing:
+			$Hitbox/CollisionShape2D.shape.size = _get_air_hitbox_size()
+		# 2026-12-23, real bug found (user: "is it relative to where elana is
+		# facing? if not you are stupid as fuck") -- every branch below used
+		# to set a flat position.x constant. $Hitbox's own position (set
+		# every frame by _update_facing_from_mouse(), 0.0 facing right,
+		# -hb_width facing left) only mirrors a flat constant correctly for
+		# the ONE value this system happened to be built around
+		# (width/2 == hb_width - width/2) -- any other constant broke
+		# facing-mirroring, and Sweep's "0.0 = centered" was ALSO silently
+		# wrong whenever hb_width (computed from the un-widened base size)
+		# didn't match Sweep's actual widened shape. Fixed everywhere here
+		# with one robust formula: desired_world_offset = facing * D (so D
+		# itself is always "forward-positive," independent of facing), then
+		# child.position.x = facing*D - $Hitbox.position.x cancels out
+		# whatever $Hitbox's own position already contributes -- the result
+		# is exactly facing*D regardless of which way she's facing, and
+		# regardless of whether hb_width matches the real shape size.
+		var _hitbox_forward_offset: float = $Hitbox/CollisionShape2D.shape.size.x / 2.0
+		# Sweep widens AND centers the hitbox on Elana herself instead of just
+		# widening it forward (user explicit, sword/chain_claw/spear's own
+		# Sweep specs: "attacks front and back") -- a plain forward-offset
+		# widen would only ever reach further in the direction she's already
+		# facing, never actually behind her. Damage/knockback direction for
+		# whoever it lands on is resolved per-enemy in _on_hitbox_area_entered()
+		# (away from her center), not fixed to facing here.
+		if not _in_air_this_swing and _current_attack_variety == GroundAttackVariety.SWEEP:
+			$Hitbox/CollisionShape2D.shape.size.x *= SWEEP_HITBOX_WIDTH_MULT
+			_hitbox_forward_offset = 0.0
+		# 2026-12-23, user explicit: Chain Claw's Ground Thrust hitbox was the
+		# weapon's tiny generic box (12x18) offset forward -- "have the hitbox
+		# move closer to elana... make it more horizontal. so stretch it." A
+		# dedicated override, same shape as Sweep's own override above: wider
+		# and shorter than the generic box, pulled in closer than the default
+		# forward-projection offset would place it.
+		elif not _in_air_this_swing and GameData.current_weapon == "chain_claw" and _current_attack_variety == GroundAttackVariety.GROUND_THRUST:
+			$Hitbox/CollisionShape2D.shape.size = CHAIN_CLAW_GROUND_THRUST_HITBOX_SIZE
+			_hitbox_forward_offset = CHAIN_CLAW_GROUND_THRUST_HITBOX_OFFSET_X
+		$Hitbox/CollisionShape2D.position.x = facing * _hitbox_forward_offset - $Hitbox.position.x
+		$Hitbox.monitoring = true
+		if GameData.shockwave_pct > 0.0:
+			_spawn_shockwave()
+		await get_tree().create_timer(GameData.weapon_swing_window * water_mult).timeout
+		$Hitbox.monitoring = false
+	# 2026-09-06, user explicit: "make the float of elana hangtime gated, to
+	# only apply additional hangtime when enemy is hit, also increase
+	# hangtime to cooldown+.25 seconds" -- gated on _hit_this_swing actually
+	# landing something (whiffing in air no longer floats her).
+	# Real bug found same day (user: "can i attack when its still hangtime
+	# or waits hangtime to finish before i can attack again?"): this used
+	# to fold the hangtime INTO the same await that also gated is_attacking
+	# (and therefore _handle_attack_input()'s "not is_attacking" check) --
+	# so the float, meant to give a window to CHAIN a follow-up air attack,
+	# instead blocked starting one until the whole float finished. Restored
+	# is_attacking/cooldown pacing to exactly what it was before hangtime
+	# ever existed (below, unconditional), and moved the hangtime release
+	# into a separate fire-and-forget coroutine that doesn't gate attacking
+	# at all -- a new attack fired mid-float just takes over (it sets
+	# _suppress_gravity=true itself the instant it starts, and bumps
+	# _air_hangtime_id at its own top, invalidating this release before it
+	# can fire and stomp the new attack's own suppression).
+	# 2026-12-23, user explicit: "if attacking using any airborne attack but
+	# if no enemy hit is airborne, remove the hangtime" -- hangtime used to
+	# only check HER OWN airborne state + whether anything landed, with no
+	# regard for whether the enemies she actually hit were airborne
+	# themselves. A swing can land on multiple enemies at once (e.g. Sweep),
+	# so this grants hangtime if AT LEAST ONE of them is airborne -- it only
+	# gets denied if every single enemy hit that swing was grounded.
+	if not is_on_floor() and not _hit_this_swing.is_empty() and _any_hit_enemy_airborne():
+		# 2026-09-06, user explicit ("do you think decreasing hangtime is
+		# good? or just have it consistent?" -> "yes, make it flat again"):
+		# AIR_ATTACK_HANGTIME reverted to a flat, unscaled buffer -- only
+		# the cooldown portion below still scales with attack speed. The
+		# buffer's job is reaction-time cushion (time to actually see the
+		# hit and press the next input), which doesn't get faster just
+		# because the weapon does; scaling it down was chasing a bug report
+		# that turned out to be a false alarm (no herb equipped during that
+		# test), not a real problem, and it was quietly punishing attack-
+		# speed investment with a tighter combo window instead of a better one.
+		var hangtime_duration: float = max(0.0, get_attack_cooldown() + AIR_ATTACK_HANGTIME - GameData.weapon_swing_window)
+		# Uses the id already bumped at the top of this same attack() call --
+		# no second bump here, that value already correctly identifies THIS
+		# swing's generation (and already invalidated the previous one).
+		_release_air_hangtime(hangtime_duration * water_mult, _air_hangtime_id)
+	else:
+		_suppress_gravity = false
 	await get_tree().create_timer(max(0.0, get_attack_cooldown() - GameData.weapon_swing_window) * water_mult).timeout
 	GameData.check_weapon_depletion()
 	is_attacking = false
+
+# Fire-and-forget on purpose -- NOT awaited by attack() (see its own comment
+# above), so is_attacking clears on its normal cooldown-only schedule and a
+# new attack can interrupt the float instead of waiting for it. Guarded by
+# a generation id, not just "not is_attacking" -- a fast enough 3+ hit air
+# combo can have an OLDER hangtime timer fire after a NEWER attack's own
+# is_attacking has already cleared too (hangtime always outlasts its own
+# attack's is_attacking window by design, so it's not hard to have two
+# stack up), which would wrongly cut the newer float short. Only the most
+# recently-armed hangtime release is allowed to actually touch gravity.
+func _release_air_hangtime(duration: float, id: int) -> void:
+	await get_tree().create_timer(duration).timeout
+	if is_instance_valid(self) and _air_hangtime_id == id:
+		_suppress_gravity = false
+
+# Same fire-and-forget/generation-id shape as _release_air_hangtime() above,
+# just gated on its own separate id so the two systems can't stomp each
+# other (see where this is armed in _physics_process() for why both ids
+# get bumped there).
+func _release_chain_claw_rise_hangtime(duration: float, id: int) -> void:
+	await get_tree().create_timer(duration).timeout
+	if is_instance_valid(self) and _chain_claw_rise_hangtime_id == id:
+		_suppress_gravity = false
 
 func heavy_attack() -> void:
 	is_attacking = true
@@ -1882,9 +3116,32 @@ func _apply_heavy_knockback(enemy: Node) -> void:
 		return
 	match GameData.current_weapon:
 		"fist":
-			enemy._pending_knockback = Vector2(0.0, -260.0)
+			# 2026-12-23, user explicit: "the fist heavy attack doesnt have
+			# the juggle float effect" -- tagged into knockup_special_float
+			# same as Sword's heavy below, so it gets the eased-gravity
+			# floaty arc too instead of falling under plain gravity.
+			enemy._pending_knockback = Vector2(0.0, -450.0)
+			if "_pending_knockup_special_float" in enemy:
+				enemy._pending_knockup_special_float = true
 		"sword":
-			enemy._pending_knockback = Vector2(facing * 100.0, -320.0)
+			# 2026-09-07, user explicit: "modify sword heavy, to only do
+			# knock up and no knockback" -- this is the REAL source of
+			# sword heavy's knockback (an earlier attempt to fix this by
+			# adding a separate override up in _on_hitbox_area_entered()
+			# didn't work because THIS function runs after it and
+			# unconditionally overwrote it right back -- removed that
+			# redundant override, fixed it here instead where it actually
+			# takes effect). X zeroed, Y (the existing -320 heavy bonus,
+			# not the plain weapon's own -45 default) kept as-is. Also
+			# tagged into knockup_special_float -- see base_enemy.gd's own
+			# comment on that field for why it's gated to specific attacks.
+			# 2026-12-23, user explicit: bumped -320 -> -420 alongside
+			# dropping light Swing Up to -150, so heavy is unambiguously
+			# the strongest launcher again (was weaker than light Swing Up
+			# before this).
+			enemy._pending_knockback = Vector2(0.0, -420.0)
+			if "_pending_knockup_special_float" in enemy:
+				enemy._pending_knockup_special_float = true
 		"spear":
 			enemy._pending_knockback = Vector2(facing * 120.0, -220.0)
 		"warhammer":
@@ -1999,7 +3256,17 @@ func _start_plunge() -> void:
 	match GameData.current_weapon:
 		"sword":
 			$Hitbox.monitoring = true
-		"spear", "fist":
+		"spear":
+			# 2026-12-23, user explicit: "for spear, when plunging, have
+			# the attackbox width of elana and centered on elana" -- width
+			# matches her own collision body (13, confirmed from
+			# elana.tscn), centered at x=0 instead of sharing Fist's -8
+			# offset below.
+			$Hitbox.position = Vector2(0, 14)
+			$Hitbox/CollisionShape2D.position.x = 0.0
+			$Hitbox/CollisionShape2D.shape.size.x = 13.0
+			$Hitbox.monitoring = true
+		"fist":
 			$Hitbox.position = Vector2(-8, 14)
 			$Hitbox.monitoring = true
 		_:
@@ -2037,6 +3304,84 @@ func _in_plunge_aoe(enemy: Node) -> bool:
 			return fwd >= 0.0 and fwd <= 70.0 and abs(e.y) <= 20.0
 		"chain_claw": return abs(e.x) <= 40.0 and abs(e.y) <= 8.0
 		_:            return e.length() <= 55.0
+
+# 2026-12-23, user explicit: "for the sword air thrust, add a line from
+# original position to the end position. like a streak from the dash."
+# Same spawn/fade/free shape as _show_plunge_aoe() below -- a plain Line2D
+# in world space (global_position = start point, the single segment is a
+# LOCAL offset to the end point, same convention _show_plunge_aoe()'s own
+# polygon points already use).
+# Warhammer's Swing Down AOE -- anyone caught in a 10%-padded band around
+# the attackbox (but not inside the box itself, which the normal hitbox
+# overlap already covers) takes a separate 0.4x splash hit. Uses the raw
+# base damage formula directly (not layered on top of the main target's
+# own 1.5x), per user explicit: "1.5 damage on the attackbox and .4 damage
+# to 10% attack range around the attackbox" -- two independent multipliers.
+func _warhammer_swing_down_aoe() -> void:
+	var shape_size: Vector2 = $Hitbox/CollisionShape2D.shape.size
+	var center: Vector2 = global_position + $Hitbox.position + $Hitbox/CollisionShape2D.position
+	var pad: Vector2 = shape_size * WARHAMMER_SWING_DOWN_AOE_PAD_PCT
+	var outer_half: Vector2 = (shape_size * 0.5) + pad
+	var inner_half: Vector2 = shape_size * 0.5
+	var splash_dmg: int = max(1, _melee_base_damage(WARHAMMER_SWING_DOWN_AOE_MULT))
+	for e in get_tree().get_nodes_in_group("enemies"):
+		if not is_instance_valid(e) or e in _hit_this_swing or not (e is Node2D):
+			continue
+		var local: Vector2 = e.global_position - center
+		var in_outer: bool = abs(local.x) <= outer_half.x and abs(local.y) <= outer_half.y
+		var in_inner: bool = abs(local.x) <= inner_half.x and abs(local.y) <= inner_half.y
+		if in_outer and not in_inner and e.has_method("on_hit"):
+			e.on_hit(facing, splash_dmg, false, self)
+			# 2026-12-23, real bug found (user: "the dummies fly up when
+			# they are knocked back") -- on_hit() always re-applies the
+			# weapon's own base knockback (Warhammer's is (250,-220), a big
+			# upward launch) unless a variety override replaces it. The
+			# splash was only meant to deal reduced damage, not also launch
+			# secondary targets as hard as a direct hit. Zeroed right after
+			# the call -- on_hit() sets _pending_knockback synchronously
+			# before its own first await, so this lands after that write
+			# and before anything consumes it.
+			if "_pending_knockback" in e:
+				e._pending_knockback = Vector2.ZERO
+			_hit_this_swing.append(e)
+
+func _get_air_hitbox_size() -> Vector2:
+	var size: Vector2 = GameData.weapon_hitbox_size * AIR_HITBOX_SIZE_MULT
+	match GameData.current_weapon:
+		"sword":
+			size.x += SWORD_AIR_WIDTH_BOOST
+		"spear":
+			size.y += SPEAR_AIR_HEIGHT_BOOST
+	return size
+
+# Flat pixel-square blip left behind during an air dash, sitting right on the
+# dash line (no glow/light, no scatter) — reads as a pixel-art speed trail.
+const AIR_DASH_PIXEL_SIZE: float = 2.0
+
+func _spawn_air_dash_particle(pos: Vector2) -> void:
+	var pixel = ColorRect.new()
+	pixel.size = Vector2(AIR_DASH_PIXEL_SIZE, AIR_DASH_PIXEL_SIZE)
+	pixel.color = Color(0.95, 0.97, 1.0)
+	pixel.z_index = -1
+	get_parent().add_child(pixel)
+	pixel.global_position = pos - Vector2(AIR_DASH_PIXEL_SIZE / 2.0, AIR_DASH_PIXEL_SIZE / 2.0)
+
+	var tween = pixel.create_tween()
+	tween.tween_property(pixel, "modulate:a", 0.0, AIR_DASH_TRAIL_FADE_DURATION)
+	tween.tween_callback(pixel.queue_free)
+
+func _spawn_air_thrust_streak(from: Vector2, to: Vector2) -> void:
+	var line = Line2D.new()
+	line.global_position = from
+	line.add_point(Vector2.ZERO)
+	line.add_point(to - from)
+	line.width = 4.0
+	line.default_color = Color(0.9, 0.95, 1.0, 0.85)
+	line.z_index = 3
+	get_parent().add_child(line)
+	var tween = get_tree().create_tween()
+	tween.tween_property(line, "modulate:a", 0.0, 0.25)
+	tween.tween_callback(line.queue_free)
 
 func _show_plunge_aoe(pos: Vector2) -> void:
 	var poly = Polygon2D.new()

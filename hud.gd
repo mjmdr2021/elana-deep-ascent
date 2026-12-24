@@ -3,6 +3,7 @@
 signal dialogue_finished
 
 const ItemSlot = preload("res://item_slot.gd")
+const MonsterData = preload("res://monster_data.gd")
 const ITEM_USE_COOLDOWN = 3
 
 var hp_fill: ColorRect
@@ -23,6 +24,12 @@ var inventory_open = false
 var char_screen_open = false
 var skill_tree_open = false
 var glint_tree_open = false
+var item_monster_dex_open = false
+var herb_ore_dex_open = false
+var _item_monster_dex_overlay: ColorRect
+var _herb_ore_dex_overlay: ColorRect
+var _item_monster_dex_list: VBoxContainer
+var _herb_ore_dex_list: VBoxContainer
 
 var _death_screen_active: bool = false
 var _dialogue_layer: CanvasLayer
@@ -72,6 +79,8 @@ var fixed_zoom_0_1x_button: Button
 var screen_shake_button: Button
 var voltangler_buff_button: Button
 var cobblecroak_buff_button: Button
+var show_hitboxes_button: Button
+var show_dev_logs_button: Button
 var item_use_cooldown = 0.0
 var _stat_labels: Dictionary = {}
 var hovered_inventory_slot: int = -1
@@ -84,10 +93,12 @@ var _options_panel: ColorRect
 var _options_settings_panel: ColorRect
 var _options_open: bool = false
 var _skill_sp_label: Label
+var _skill_sp_style: StyleBoxFlat
 var _skill_node_buttons: Dictionary = {}
 var _skill_line_drawer = null
 var _skill_last_sp: int = -1
 var _glint_sp_label: Label
+var _glint_sp_style: StyleBoxFlat
 var _glint_node_buttons: Dictionary = {}
 var _glint_line_drawer = null
 var _glint_last_sp: int = -1
@@ -113,6 +124,12 @@ var _danger_sense_box: Panel = null
 var _danger_sense_label: Label = null
 var _danger_sense_style: StyleBoxFlat = null
 var _depth_label: Label = null
+var _char_toggle_btn: Button = null
+var _glint_toggle_btn: Button = null
+var _skill_toggle_btn: Button = null
+var _inv_toggle_btn: Button = null
+var _glint_toggle_style: StyleBoxFlat = null
+var _skill_toggle_style: StyleBoxFlat = null
 var _stack_labels: Dictionary = {}
 var _hp_text: Label = null
 var _sp_badge: Label = null
@@ -171,6 +188,8 @@ func _ready():
 	_setup_character_screen()
 	_setup_skill_tree()
 	_setup_glint_skill_tree()
+	_setup_item_monster_dex()
+	_setup_herb_ore_dex()
 	_setup_options()
 	_setup_danger_sense_overlay()
 	_setup_dialogue_box()
@@ -178,6 +197,7 @@ func _ready():
 	_setup_flash_overlay()
 	_setup_prompt_box()
 	_setup_debug_overlay()
+	_setup_dev_log_overlay()
 
 const DIALOGUE_MAX_WIDTH: float = 360.0
 const DIALOGUE_PADDING: float = 14.0
@@ -217,6 +237,39 @@ func _update_debug_overlay() -> void:
 	if player:
 		pos_text = "pos: (%.1f, %.1f)" % [player.global_position.x, player.global_position.y]
 	_debug_overlay_label.text = pos_text + "\nfps: %d" % Engine.get_frames_per_second()
+
+# 2026-12-23, user explicit: "is it possible to show the logs on a section
+# above the game. where visibility is toggleable via devtoggle" -- an
+# in-game view of dev_log()-fed lines (currently just the AttackVariety
+# indicator), separate from the pos/fps overlay above since this one needs
+# to span wider for longer log text and sits top-left instead of top-right.
+var _dev_log_label: Label
+
+func _setup_dev_log_overlay() -> void:
+	var layer = CanvasLayer.new()
+	layer.layer = 50
+	add_child(layer)
+
+	_dev_log_label = Label.new()
+	# 2026-12-23, user explicit: "move logs to the upper middle part of the
+	# screen" -- was full-width/left-aligned at the top; now a centered band
+	# instead.
+	_dev_log_label.anchor_left = 0.25
+	_dev_log_label.anchor_right = 0.75
+	_dev_log_label.offset_left = 0.0
+	_dev_log_label.offset_right = 0.0
+	_dev_log_label.offset_top = 8.0
+	_dev_log_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_dev_log_label.add_theme_font_size_override("font_size", 13)
+	_dev_log_label.add_theme_color_override("font_color", Color(0.3, 1.0, 0.4, 0.9))
+	_dev_log_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(_dev_log_label)
+
+func _update_dev_log_overlay() -> void:
+	_dev_log_label.visible = GameData.dev_show_logs
+	if not GameData.dev_show_logs:
+		return
+	_dev_log_label.text = "\n".join(GameData.dev_log_lines)
 
 func _setup_dialogue_box() -> void:
 	_dialogue_layer = CanvasLayer.new()
@@ -514,7 +567,8 @@ func _make_toggle_button(text: String, pos: Vector2, callback: Callable) -> Butt
 	var btn = Button.new()
 	btn.text = text
 	btn.position = pos
-	btn.size = Vector2(150, 30)
+	btn.size = Vector2(110, 20)
+	btn.add_theme_font_size_override("font_size", 10)
 	btn.focus_mode = Control.FOCUS_NONE
 	btn.pressed.connect(callback)
 	return btn
@@ -563,6 +617,15 @@ func _update_cooldown_box(style: StyleBoxFlat, label: Label, prefix: String, unl
 		label.text = "%s\n%ds" % [prefix, int(ceil(cooldown))]
 		label.add_theme_color_override("font_color", Color(0.65, 0.65, 0.65))
 
+func _update_toggle_button_glow(style: StyleBoxFlat, lit: bool) -> void:
+	if lit:
+		var pulse = 0.75 + 0.25 * sin(Time.get_ticks_msec() / 200.0)
+		style.border_color = Color(0.95, 0.85, 0.3, pulse)
+		style.set_border_width_all(2)
+	else:
+		style.border_color = Color(0.32, 0.32, 0.44)
+		style.set_border_width_all(1)
+
 func _setup_toggles():
 	var canvas = CanvasLayer.new()
 	canvas.layer = 10
@@ -576,96 +639,106 @@ func _setup_toggles():
 
 	double_jump_button = _make_toggle_button(
 		"Double Jump: ON" if GameData.double_jump_enabled else "Double Jump: OFF",
-		Vector2(10, 50), _on_double_jump_toggled)
+		Vector2(10, 34), _on_double_jump_toggled)
 	canvas.add_child(double_jump_button)
 
 	hp_bars_button = _make_toggle_button(
 		"HP Bars: ON" if GameData.show_hp_bars else "HP Bars: OFF",
-		Vector2(10, 90), _on_hp_bars_toggled)
+		Vector2(10, 58), _on_hp_bars_toggled)
 	canvas.add_child(hp_bars_button)
 
 	dodge_button = _make_toggle_button(
 		"Dodge Roll: ON" if GameData.dodge_enabled else "Dodge Roll: OFF",
-		Vector2(10, 130), _on_dodge_toggled)
+		Vector2(10, 82), _on_dodge_toggled)
 	canvas.add_child(dodge_button)
 
 	air_dash_button = _make_toggle_button(
 		"Air Dash: ON" if GameData.air_dash_enabled else "Air Dash: OFF",
-		Vector2(10, 170), _on_air_dash_toggled)
+		Vector2(10, 106), _on_air_dash_toggled)
 	canvas.add_child(air_dash_button)
 
 	item_cooldown_button = _make_toggle_button(
 		"Item Cooldown: ON" if GameData.item_use_cooldown_enabled else "Item Cooldown: OFF",
-		Vector2(10, 210), _on_item_cooldown_toggled)
+		Vector2(10, 130), _on_item_cooldown_toggled)
 	canvas.add_child(item_cooldown_button)
 
-	canvas.add_child(_make_toggle_button("Fill Herbs (Dev)", Vector2(10, 250), _on_fill_herbs))
-	canvas.add_child(_make_toggle_button("Fill Ores (Dev)", Vector2(10, 290), _on_fill_ores))
-	canvas.add_child(_make_toggle_button("Give SP +10 (Dev)", Vector2(10, 330), func(): GameData.sp += 10))
-	canvas.add_child(_make_toggle_button("Glint SP +10 (Dev)", Vector2(10, 370), func(): GameData.glint_sp += 10))
+	canvas.add_child(_make_toggle_button("Fill Herbs (Dev)", Vector2(10, 154), _on_fill_herbs))
+	canvas.add_child(_make_toggle_button("Fill Ores (Dev)", Vector2(10, 178), _on_fill_ores))
+	canvas.add_child(_make_toggle_button("Give SP +10 (Dev)", Vector2(10, 202), func(): GameData.sp += 10))
+	canvas.add_child(_make_toggle_button("Glint SP +10 (Dev)", Vector2(10, 226), func(): GameData.glint_sp += 10))
 
 	elemander_pads_button = _make_toggle_button(
 		"Elemander Pads: ON" if GameData.elemander_pads_unlocked else "Elemander Pads: OFF",
-		Vector2(10, 410), _on_elemander_pads_toggled)
+		Vector2(10, 250), _on_elemander_pads_toggled)
 	canvas.add_child(elemander_pads_button)
 
 	golden_cloak_button = _make_toggle_button(
 		"Golden Cloak: ON" if GameData.golden_cloak_unlocked else "Golden Cloak: OFF",
-		Vector2(10, 450), _on_golden_cloak_toggled)
+		Vector2(10, 274), _on_golden_cloak_toggled)
 	canvas.add_child(golden_cloak_button)
 
 	hollowscale_button = _make_toggle_button(
 		"Hollowscale: ON" if GameData.hollowscale_unlocked else "Hollowscale: OFF",
-		Vector2(10, 490), _on_hollowscale_toggled)
+		Vector2(10, 298), _on_hollowscale_toggled)
 	canvas.add_child(hollowscale_button)
 
 	danger_sense_button = _make_toggle_button(
 		"Danger Sense: ON" if GameData.danger_sense_unlocked else "Danger Sense: OFF",
-		Vector2(10, 530), _on_danger_sense_toggled)
+		Vector2(10, 322), _on_danger_sense_toggled)
 	canvas.add_child(danger_sense_button)
 
 	reset_cooldowns_button = _make_toggle_button(
 		"No Cooldowns: ON" if GameData.dev_no_cooldowns else "No Cooldowns: OFF",
-		Vector2(10, 570), _on_reset_cooldowns_toggled)
+		Vector2(10, 346), _on_reset_cooldowns_toggled)
 	canvas.add_child(reset_cooldowns_button)
 
-	canvas.add_child(_make_toggle_button("Give Respecs (Dev)", Vector2(10, 610), _on_give_respecs))
-	canvas.add_child(_make_toggle_button("Max All Skills (Dev)", Vector2(10, 650), _on_max_all_skills))
-	canvas.add_child(_make_toggle_button("Max Level 100 (Dev)", Vector2(10, 690), _on_max_level))
+	canvas.add_child(_make_toggle_button("Give Respecs (Dev)", Vector2(10, 370), _on_give_respecs))
+	canvas.add_child(_make_toggle_button("Max All Skills (Dev)", Vector2(10, 394), _on_max_all_skills))
+	canvas.add_child(_make_toggle_button("Max Level 100 (Dev)", Vector2(10, 418), _on_max_level))
 
 	fixed_zoom_button = _make_toggle_button(
 		"Zoom 1x: ON" if GameData.dev_fixed_zoom_1x else "Zoom 1x: OFF",
-		Vector2(10, 730), _on_fixed_zoom_toggled)
+		Vector2(10, 442), _on_fixed_zoom_toggled)
 	canvas.add_child(fixed_zoom_button)
 
 	screen_shake_button = _make_toggle_button(
 		"Screen Shake: ON" if GameData.screen_shake_enabled else "Screen Shake: OFF",
-		Vector2(10, 770), _on_screen_shake_toggled)
+		Vector2(10, 466), _on_screen_shake_toggled)
 	canvas.add_child(screen_shake_button)
 
-	canvas.add_child(_make_toggle_button("Level Up (Dev)", Vector2(10, 810), _on_level_up))
+	canvas.add_child(_make_toggle_button("Level Up (Dev)", Vector2(10, 490), _on_level_up))
 
 	ant_queen_buff_button = _make_toggle_button(
 		"Ant Queen Buff: ON" if GameData.ant_queen_defeated else "Ant Queen Buff: OFF",
-		Vector2(10, 850), _on_ant_queen_buff_toggled)
+		Vector2(10, 514), _on_ant_queen_buff_toggled)
 	canvas.add_child(ant_queen_buff_button)
 
-	canvas.add_child(_make_toggle_button("Reset to Lvl 1 (Dev)", Vector2(10, 890), _on_reset_to_level_1))
+	canvas.add_child(_make_toggle_button("Reset to Lvl 1 (Dev)", Vector2(10, 538), _on_reset_to_level_1))
 
 	fixed_zoom_0_1x_button = _make_toggle_button(
 		"Zoom 0.1x: ON" if GameData.dev_fixed_zoom_0_1x else "Zoom 0.1x: OFF",
-		Vector2(10, 930), _on_fixed_zoom_0_1x_toggled)
+		Vector2(10, 562), _on_fixed_zoom_0_1x_toggled)
 	canvas.add_child(fixed_zoom_0_1x_button)
 
 	voltangler_buff_button = _make_toggle_button(
 		"Voltangler Buff: ON" if GameData.voltangler_defeated else "Voltangler Buff: OFF",
-		Vector2(10, 970), _on_voltangler_buff_toggled)
+		Vector2(10, 586), _on_voltangler_buff_toggled)
 	canvas.add_child(voltangler_buff_button)
 
 	cobblecroak_buff_button = _make_toggle_button(
 		"Cobblecroak Buff: ON" if GameData.cobblecroak_defeated else "Cobblecroak Buff: OFF",
-		Vector2(10, 1010), _on_cobblecroak_buff_toggled)
+		Vector2(10, 610), _on_cobblecroak_buff_toggled)
 	canvas.add_child(cobblecroak_buff_button)
+
+	show_hitboxes_button = _make_toggle_button(
+		"Show Hitboxes: ON" if GameData.dev_show_hitboxes else "Show Hitboxes: OFF",
+		Vector2(10, 634), _on_show_hitboxes_toggled)
+	canvas.add_child(show_hitboxes_button)
+
+	show_dev_logs_button = _make_toggle_button(
+		"Show Dev Logs: ON" if GameData.dev_show_logs else "Show Dev Logs: OFF",
+		Vector2(10, 658), _on_show_dev_logs_toggled)
+	canvas.add_child(show_dev_logs_button)
 
 func _on_give_respecs():
 	GameData.add_item("respecElana")
@@ -780,6 +853,14 @@ func _on_reset_cooldowns_toggled():
 	GameData.dev_no_cooldowns = not GameData.dev_no_cooldowns
 	reset_cooldowns_button.text = "No Cooldowns: ON" if GameData.dev_no_cooldowns else "No Cooldowns: OFF"
 
+func _on_show_hitboxes_toggled():
+	GameData.dev_show_hitboxes = not GameData.dev_show_hitboxes
+	show_hitboxes_button.text = "Show Hitboxes: ON" if GameData.dev_show_hitboxes else "Show Hitboxes: OFF"
+
+func _on_show_dev_logs_toggled():
+	GameData.dev_show_logs = not GameData.dev_show_logs
+	show_dev_logs_button.text = "Show Dev Logs: ON" if GameData.dev_show_logs else "Show Dev Logs: OFF"
+
 func _on_fixed_zoom_toggled():
 	GameData.dev_fixed_zoom_1x = not GameData.dev_fixed_zoom_1x
 	fixed_zoom_button.text = "Zoom 1x: ON" if GameData.dev_fixed_zoom_1x else "Zoom 1x: OFF"
@@ -868,7 +949,7 @@ func _setup_bottom_hud():
 	var slot_gap = 4
 	var num_slots = 10
 	var total_slots_width = num_slots * slot_size + (num_slots - 1) * slot_gap
-	var panel_height = 160
+	var panel_height = 180
 
 	var hud_layer = CanvasLayer.new()
 	hud_layer.layer = 5
@@ -896,8 +977,8 @@ func _setup_bottom_hud():
 	minimap.add_theme_stylebox_override("panel", minimap_style)
 	minimap.offset_left = 6
 	minimap.offset_top = 6
-	minimap.offset_right = 116
-	minimap.offset_bottom = 116
+	minimap.offset_right = 154
+	minimap.offset_bottom = 154
 	panel.add_child(minimap)
 	var minimap_label = Label.new()
 	minimap_label.text = "MINIMAP"
@@ -919,15 +1000,6 @@ func _setup_bottom_hud():
 	_depth_label.add_theme_font_size_override("font_size", 12)
 	_depth_label.add_theme_color_override("font_color", Color(0.75, 0.85, 0.95))
 	minimap.add_child(_depth_label)
-	_sp_badge = Label.new()
-	_sp_badge.anchor_left = 0.0
-	_sp_badge.anchor_right = 1.0
-	_sp_badge.offset_top = 4
-	_sp_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_sp_badge.add_theme_font_size_override("font_size", 10)
-	_sp_badge.add_theme_color_override("font_color", Color(0.95, 0.85, 0.3))
-	_sp_badge.visible = false
-	minimap.add_child(_sp_badge)
 
 	# Ability indicators — Last Stand, Hollowscale, Danger Sense, in a row.
 	# Locked/grey until obtained, pulses when ready, counts down on cooldown.
@@ -949,15 +1021,52 @@ func _setup_bottom_hud():
 	_danger_sense_style = ds["style"]
 	panel.add_child(_danger_sense_box)
 
-	# Glint stack counters (Overcharge / Combo / Executioner)
-	for entry in [["oc", "Overcharge ×0", 122], ["cb", "Combo ×0", 136], ["ex", "Executioner ×0", 150]]:
+	# Right column x — shared by the toggle buttons, the Glint stack counters,
+	# and the SP badge below them, all anchored to the right of the quickslot bar.
+	var right_col_x = total_slots_width / 2.0 + 14
+	var right_col_width = 4 * slot_size + 3 * 6
+
+	# Glint stack counters (Overcharge / Combo / Executioner) — moved below the
+	# C/G/S/I toggle buttons (which occupy y=6..62) instead of near the minimap.
+	for entry in [["oc", "Overcharge ×0", 68], ["cb", "Combo ×0", 82], ["ex", "Executioner ×0", 96]]:
 		var lbl = Label.new()
 		lbl.text = entry[1]
-		lbl.position = Vector2(8, entry[2])
+		lbl.anchor_left = 0.5
+		lbl.offset_left = right_col_x
+		lbl.offset_top = entry[2]
 		lbl.add_theme_font_size_override("font_size", 10)
 		lbl.add_theme_color_override("font_color", Color(0.35, 0.35, 0.4))
 		panel.add_child(lbl)
 		_stack_labels[entry[0]] = lbl
+
+	_sp_badge = Label.new()
+	_sp_badge.anchor_left = 0.5
+	_sp_badge.offset_left = right_col_x
+	_sp_badge.offset_right = right_col_x + right_col_width
+	_sp_badge.offset_top = 114
+	_sp_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_sp_badge.add_theme_font_size_override("font_size", 10)
+	_sp_badge.add_theme_color_override("font_color", Color(0.95, 0.85, 0.3))
+	_sp_badge.visible = false
+	panel.add_child(_sp_badge)
+
+	# Dictionary toggle buttons (V = Items & Monsters, H = Herbs & Ores),
+	# left of the quickslot bar, mirroring the C/G/S/I row on the right.
+	var left_dex_hbox = HBoxContainer.new()
+	left_dex_hbox.add_theme_constant_override("separation", 6)
+	left_dex_hbox.anchor_left = 0.5
+	left_dex_hbox.offset_right = -total_slots_width / 2.0 - 14
+	left_dex_hbox.offset_left = left_dex_hbox.offset_right - (2 * slot_size + 6)
+	left_dex_hbox.offset_top = 6
+	panel.add_child(left_dex_hbox)
+
+	var item_monster_dex_btn = GameData.make_styled_button("V", Vector2(slot_size, slot_size), 18)
+	item_monster_dex_btn.pressed.connect(_toggle_item_monster_dex)
+	left_dex_hbox.add_child(item_monster_dex_btn)
+
+	var herb_ore_dex_btn = GameData.make_styled_button("H", Vector2(slot_size, slot_size), 18)
+	herb_ore_dex_btn.pressed.connect(_toggle_herb_ore_dex)
+	left_dex_hbox.add_child(herb_ore_dex_btn)
 
 	var hbox = HBoxContainer.new()
 	hbox.add_theme_constant_override("separation", slot_gap)
@@ -974,6 +1083,32 @@ func _setup_bottom_hud():
 		hbox.add_child(slot)
 		quickslot_slot_nodes.append(slot)
 	quickslot_slot_nodes[selected_slot].set_selected(true)
+
+	# Overlay toggle buttons (Character / Glint / Skill tree / Inventory), right of the quickslot bar
+	var toggle_hbox = HBoxContainer.new()
+	toggle_hbox.add_theme_constant_override("separation", 6)
+	toggle_hbox.anchor_left = 0.5
+	toggle_hbox.offset_left = right_col_x
+	toggle_hbox.offset_top = 6
+	panel.add_child(toggle_hbox)
+
+	_char_toggle_btn = GameData.make_styled_button("C", Vector2(slot_size, slot_size), 18)
+	_char_toggle_btn.pressed.connect(_toggle_character_screen)
+	toggle_hbox.add_child(_char_toggle_btn)
+
+	_glint_toggle_btn = GameData.make_styled_button("G", Vector2(slot_size, slot_size), 18)
+	_glint_toggle_btn.pressed.connect(_toggle_glint_skill_tree)
+	toggle_hbox.add_child(_glint_toggle_btn)
+	_glint_toggle_style = _glint_toggle_btn.get_theme_stylebox("normal")
+
+	_skill_toggle_btn = GameData.make_styled_button("S", Vector2(slot_size, slot_size), 18)
+	_skill_toggle_btn.pressed.connect(_toggle_skill_tree)
+	toggle_hbox.add_child(_skill_toggle_btn)
+	_skill_toggle_style = _skill_toggle_btn.get_theme_stylebox("normal")
+
+	_inv_toggle_btn = GameData.make_styled_button("I", Vector2(slot_size, slot_size), 18)
+	_inv_toggle_btn.pressed.connect(_toggle_inventory)
+	toggle_hbox.add_child(_inv_toggle_btn)
 
 	hp_bg = ColorRect.new()
 	hp_bg.color = Color(0.3, 0.08, 0.08)
@@ -1193,12 +1328,12 @@ func _setup_inventory():
 	add_child(layer)
 	_gameplay_layers.append(layer)
 	inventory_overlay = ColorRect.new()
-	inventory_overlay.color = Color(0.08, 0.08, 0.1, 1.0)
+	inventory_overlay.color = Color(0.08, 0.08, 0.1, 0.88)
 	inventory_overlay.anchor_left = 0.05
 	inventory_overlay.anchor_right = 0.95
 	inventory_overlay.anchor_top = 0.05
 	inventory_overlay.anchor_bottom = 1.0
-	inventory_overlay.offset_bottom = -164
+	inventory_overlay.offset_bottom = -184
 	inventory_overlay.visible = false
 	layer.add_child(inventory_overlay)
 
@@ -1238,12 +1373,12 @@ func _setup_character_screen():
 	add_child(layer)
 	_gameplay_layers.append(layer)
 	char_overlay = ColorRect.new()
-	char_overlay.color = Color(0.08, 0.08, 0.1, 1.0)
+	char_overlay.color = Color(0.08, 0.08, 0.1, 0.88)
 	char_overlay.anchor_left = 0.05
 	char_overlay.anchor_right = 0.95
 	char_overlay.anchor_top = 0.05
 	char_overlay.anchor_bottom = 1.0
-	char_overlay.offset_bottom = -164
+	char_overlay.offset_bottom = -184
 	char_overlay.visible = false
 	layer.add_child(char_overlay)
 
@@ -1391,7 +1526,7 @@ func _build_tree_overlay(cfg: Dictionary) -> Dictionary:
 	overlay.anchor_right = 0.97
 	overlay.anchor_top = 0.04
 	overlay.anchor_bottom = 1.0
-	overlay.offset_bottom = -164
+	overlay.offset_bottom = -184
 	overlay.visible = false
 	layer.add_child(overlay)
 
@@ -1402,13 +1537,30 @@ func _build_tree_overlay(cfg: Dictionary) -> Dictionary:
 	title.add_theme_color_override("font_color", cfg["accent_color"])
 	overlay.add_child(title)
 
+	var sp_style = StyleBoxFlat.new()
+	sp_style.bg_color = Color(0.12, 0.1, 0.03, 0.9)
+	sp_style.set_border_width_all(2)
+	sp_style.border_color = Color(0.32, 0.32, 0.44)
+	sp_style.set_corner_radius_all(4)
+
+	var sp_panel = Panel.new()
+	sp_panel.add_theme_stylebox_override("panel", sp_style)
+	sp_panel.anchor_left = 1.0
+	sp_panel.anchor_right = 1.0
+	sp_panel.offset_left = -200
+	sp_panel.offset_right = -10
+	sp_panel.offset_top = 4
+	sp_panel.offset_bottom = 36
+	overlay.add_child(sp_panel)
+
 	var sp_label = Label.new()
-	sp_label.text = "SP: 0"
-	sp_label.anchor_right = 1.0
-	sp_label.position = Vector2(-90, 8)
-	sp_label.add_theme_font_size_override("font_size", 15)
-	sp_label.add_theme_color_override("font_color", Color(0.85, 0.8, 0.3))
-	overlay.add_child(sp_label)
+	sp_label.text = "0 SP Available"
+	sp_label.set_anchors_preset(Control.PRESET_FULL_RECT)
+	sp_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sp_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	sp_label.add_theme_font_size_override("font_size", 20)
+	sp_label.add_theme_color_override("font_color", Color(1.0, 0.92, 0.25))
+	sp_panel.add_child(sp_label)
 
 	var hint = Label.new()
 	hint.text = "Click a node to invest 1 SP  ·  Scroll to pan"
@@ -1456,7 +1608,7 @@ func _build_tree_overlay(cfg: Dictionary) -> Dictionary:
 		content.add_child(btn)
 		buttons[node_id] = btn
 
-	return {"overlay": overlay, "sp_label": sp_label, "buttons": buttons, "drawer": drawer}
+	return {"overlay": overlay, "sp_label": sp_label, "sp_style": sp_style, "buttons": buttons, "drawer": drawer}
 
 func _refresh_tree(buttons: Dictionary, data: Dictionary, get_level: Callable, can_spend_fn: Callable, drawer, palette: Dictionary) -> void:
 	for node_id in buttons.keys():
@@ -1580,7 +1732,7 @@ func _setup_skill_tree():
 
 	var built = _build_tree_overlay({
 		"layer": 22,
-		"bg_color": Color(0.05, 0.08, 0.05, 1.0),
+		"bg_color": Color(0.05, 0.08, 0.05, 0.88),
 		"title": "ELANA  ·  SKILL TREE",
 		"accent_color": Color(0.85, 0.85, 0.65),
 		"hint_color": Color(0.55, 0.55, 0.45),
@@ -1593,6 +1745,7 @@ func _setup_skill_tree():
 	})
 	skill_overlay = built["overlay"]
 	_skill_sp_label = built["sp_label"]
+	_skill_sp_style = built["sp_style"]
 	_skill_node_buttons = built["buttons"]
 	_skill_line_drawer = built["drawer"]
 	_refresh_skill_tree()
@@ -1657,7 +1810,7 @@ func _setup_glint_skill_tree():
 
 	var built = _build_tree_overlay({
 		"layer": 23,
-		"bg_color": Color(0.04, 0.07, 0.09, 1.0),
+		"bg_color": Color(0.04, 0.07, 0.09, 0.88),
 		"title": "GLINT  ·  SKILL TREE",
 		"accent_color": Color(0.6, 0.9, 1.0),
 		"hint_color": Color(0.45, 0.55, 0.6),
@@ -1670,6 +1823,7 @@ func _setup_glint_skill_tree():
 	})
 	glint_skill_overlay = built["overlay"]
 	_glint_sp_label = built["sp_label"]
+	_glint_sp_style = built["sp_style"]
 	_glint_node_buttons = built["buttons"]
 	_glint_line_drawer = built["drawer"]
 	_refresh_glint_skill_tree()
@@ -1682,6 +1836,117 @@ func _refresh_glint_skill_tree() -> void:
 	_refresh_tree(_glint_node_buttons, GameData.GLINT_SKILL_TREE_DATA,
 		GameData.get_glint_skill_level, GameData.can_spend_glint_skill_point,
 		_glint_line_drawer, GLINT_TREE_PALETTE)
+
+# ── Item/Monster & Herb/Ore dictionaries ("V" / "H") ─────────────────────────
+# Both are a simple scrollable list of icon+name+description rows, built fresh
+# each time the overlay opens (unlike the skill trees, nothing here needs a
+# per-frame refresh — unlock state only changes on a hit/pickup event, not
+# continuously). Locked entries show a dimmed icon and "???" with no text.
+
+func _build_dex_overlay(title_text: String, accent_color: Color, layer_num: int) -> Dictionary:
+	var layer = CanvasLayer.new()
+	layer.layer = layer_num
+	add_child(layer)
+	_gameplay_layers.append(layer)
+
+	var overlay = ColorRect.new()
+	overlay.color = Color(0.08, 0.08, 0.1, 0.88)
+	overlay.anchor_left = 0.05
+	overlay.anchor_right = 0.95
+	overlay.anchor_top = 0.05
+	overlay.anchor_bottom = 1.0
+	overlay.offset_bottom = -184
+	overlay.visible = false
+	layer.add_child(overlay)
+
+	var title = Label.new()
+	title.text = title_text
+	title.position = Vector2(16, 8)
+	title.add_theme_font_size_override("font_size", 15)
+	title.add_theme_color_override("font_color", accent_color)
+	overlay.add_child(title)
+
+	var scroll = ScrollContainer.new()
+	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
+	scroll.offset_left = 16
+	scroll.offset_right = -16
+	scroll.offset_top = 36
+	scroll.offset_bottom = -16
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	overlay.add_child(scroll)
+
+	var list = VBoxContainer.new()
+	list.add_theme_constant_override("separation", 10)
+	list.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	scroll.add_child(list)
+
+	return {"overlay": overlay, "list": list}
+
+func _add_dex_entry(list: VBoxContainer, icon_color: Color, name_text: String, desc_text: String, unlocked: bool) -> void:
+	var row = HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+
+	var icon = ColorRect.new()
+	icon.custom_minimum_size = Vector2(32, 32)
+	icon.color = icon_color if unlocked else Color(0.25, 0.25, 0.28)
+	row.add_child(icon)
+
+	var text_col = VBoxContainer.new()
+	text_col.add_theme_constant_override("separation", 2)
+	row.add_child(text_col)
+
+	var name_label = Label.new()
+	name_label.text = name_text if unlocked else "???"
+	name_label.add_theme_font_size_override("font_size", 13)
+	name_label.add_theme_color_override("font_color", Color.WHITE if unlocked else Color(0.45, 0.45, 0.48))
+	text_col.add_child(name_label)
+
+	if unlocked and desc_text != "":
+		var desc_label = Label.new()
+		desc_label.text = desc_text
+		desc_label.add_theme_font_size_override("font_size", 10)
+		desc_label.add_theme_color_override("font_color", Color(0.75, 0.75, 0.78))
+		desc_label.autowrap_mode = TextServer.AUTOWRAP_WORD
+		desc_label.custom_minimum_size = Vector2(900, 0)
+		text_col.add_child(desc_label)
+
+	list.add_child(row)
+
+func _setup_item_monster_dex() -> void:
+	var built = _build_dex_overlay("ITEMS & MONSTERS", Color(0.85, 0.65, 0.65), 24)
+	_item_monster_dex_overlay = built["overlay"]
+	_item_monster_dex_list = built["list"]
+
+func _setup_herb_ore_dex() -> void:
+	var built = _build_dex_overlay("HERBS & ORES", Color(0.65, 0.85, 0.65), 25)
+	_herb_ore_dex_overlay = built["overlay"]
+	_herb_ore_dex_list = built["list"]
+
+func _refresh_herb_ore_dex() -> void:
+	for child in _herb_ore_dex_list.get_children():
+		child.queue_free()
+	for item_id in ItemSlot.ITEM_NAMES.keys():
+		if not (item_id.begins_with("herb") or item_id.begins_with("ore")):
+			continue
+		var unlocked = GameData.seen_items.has(item_id)
+		_add_dex_entry(_herb_ore_dex_list, ItemSlot.ITEM_COLORS.get(item_id, Color.WHITE),
+			ItemSlot.ITEM_NAMES.get(item_id, item_id), ITEM_DESCRIPTIONS.get(item_id, ""), unlocked)
+
+func _refresh_item_monster_dex() -> void:
+	for child in _item_monster_dex_list.get_children():
+		child.queue_free()
+	for item_id in ItemSlot.ITEM_NAMES.keys():
+		if item_id.begins_with("herb") or item_id.begins_with("ore"):
+			continue
+		var unlocked = GameData.seen_items.has(item_id)
+		_add_dex_entry(_item_monster_dex_list, ItemSlot.ITEM_COLORS.get(item_id, Color.WHITE),
+			ItemSlot.ITEM_NAMES.get(item_id, item_id), ITEM_DESCRIPTIONS.get(item_id, ""), unlocked)
+	for monster_id in MonsterData.MONSTER_REGISTRY.keys():
+		var entry = MonsterData.MONSTER_REGISTRY[monster_id]
+		var unlocked = GameData.discovered_monsters.has(monster_id)
+		_add_dex_entry(_item_monster_dex_list, Color(0.6, 0.2, 0.2),
+			entry.get("name", "") if entry.get("name", "") != "" else monster_id,
+			entry.get("desc", ""), unlocked)
 
 func _setup_options() -> void:
 	_options_layer = CanvasLayer.new()
@@ -1696,7 +1961,7 @@ func _setup_options() -> void:
 	_options_layer.add_child(dim)
 
 	_options_panel = ColorRect.new()
-	_options_panel.color = Color(0.07, 0.07, 0.1, 1.0)
+	_options_panel.color = Color(0.07, 0.07, 0.1, 0.88)
 	_options_panel.anchor_left = 0.30
 	_options_panel.anchor_right = 0.70
 	_options_panel.anchor_top = 0.33
@@ -1740,7 +2005,7 @@ func _setup_options() -> void:
 	vbox.add_child(desktop_btn)
 
 	_options_settings_panel = ColorRect.new()
-	_options_settings_panel.color = Color(0.06, 0.06, 0.09, 1.0)
+	_options_settings_panel.color = Color(0.06, 0.06, 0.09, 0.88)
 	_options_settings_panel.anchor_left = 0.25
 	_options_settings_panel.anchor_right = 0.75
 	_options_settings_panel.anchor_top = 0.15
@@ -1920,6 +2185,26 @@ func _close_all_overlays():
 	skill_overlay.visible = false
 	glint_tree_open = false
 	glint_skill_overlay.visible = false
+	item_monster_dex_open = false
+	_item_monster_dex_overlay.visible = false
+	herb_ore_dex_open = false
+	_herb_ore_dex_overlay.visible = false
+
+func _toggle_item_monster_dex():
+	var opening = not item_monster_dex_open
+	_close_all_overlays()
+	if opening:
+		item_monster_dex_open = true
+		_item_monster_dex_overlay.visible = true
+		_refresh_item_monster_dex()
+
+func _toggle_herb_ore_dex():
+	var opening = not herb_ore_dex_open
+	_close_all_overlays()
+	if opening:
+		herb_ore_dex_open = true
+		_herb_ore_dex_overlay.visible = true
+		_refresh_herb_ore_dex()
 
 func _toggle_inventory():
 	var opening = not inventory_open
@@ -1994,7 +2279,8 @@ func _unhandled_input(event):
 			moleman_trade.get_parent().queue_free()
 		elif _options_open:
 			_toggle_options()
-		elif inventory_open or char_screen_open or skill_tree_open or glint_tree_open:
+		elif inventory_open or char_screen_open or skill_tree_open or glint_tree_open \
+				or item_monster_dex_open or herb_ore_dex_open:
 			_close_all_overlays()
 		else:
 			_toggle_options()
@@ -2096,6 +2382,7 @@ func _swap_quickslots(from_idx: int, to_idx: int) -> void:
 
 func _process(delta):
 	_update_debug_overlay()
+	_update_dev_log_overlay()
 	item_use_cooldown = max(0.0, item_use_cooldown - delta)
 	if GameData.dev_no_cooldowns:
 		item_use_cooldown = 0.0
@@ -2106,12 +2393,14 @@ func _process(delta):
 	if char_screen_open:
 		refresh_character_screen()
 	if skill_tree_open and _skill_sp_label:
-		_skill_sp_label.text = "SP: %d" % GameData.sp
+		_skill_sp_label.text = "%d SP Available" % GameData.sp
+		_update_toggle_button_glow(_skill_sp_style, GameData.sp > 0)
 		if GameData.sp != _skill_last_sp:
 			_skill_last_sp = GameData.sp
 			_refresh_skill_tree()
 	if glint_tree_open and _glint_sp_label:
-		_glint_sp_label.text = "SP: %d" % GameData.glint_sp
+		_glint_sp_label.text = "%d SP Available" % GameData.glint_sp
+		_update_toggle_button_glow(_glint_sp_style, GameData.glint_sp > 0)
 		if GameData.glint_sp != _glint_last_sp:
 			_glint_last_sp = GameData.glint_sp
 			_refresh_glint_skill_tree()
@@ -2169,10 +2458,13 @@ func _process(delta):
 		sp_lines.append("+%d SP (G)" % GameData.glint_sp)
 	_sp_badge.visible = not sp_lines.is_empty()
 	_sp_badge.text = "\n".join(sp_lines)
-	# Quickslot cooldown dim
-	var slots_dimmed = item_use_cooldown > 0.0 and GameData.item_use_cooldown_enabled
+	# Glow the S (skill tree) / G (glint skill tree) buttons when points are unspent
+	_update_toggle_button_glow(_skill_toggle_style, GameData.sp > 0)
+	_update_toggle_button_glow(_glint_toggle_style, GameData.glint_sp > 0)
+	# Quickslot cooldown wipe
+	var cooldown_ratio = (item_use_cooldown / ITEM_USE_COOLDOWN) if GameData.item_use_cooldown_enabled else 0.0
 	for slot in quickslot_slot_nodes:
-		slot.modulate = Color(0.5, 0.5, 0.5) if slots_dimmed else Color.WHITE
+		slot.set_cooldown_ratio(cooldown_ratio)
 	# Herb / ore time + name labels
 	if GameData.active_herb != null:
 		_herb_time_label.text = "%ds" % int(ceil(GameData.herb_timer))

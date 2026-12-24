@@ -76,11 +76,11 @@ animations = [{
 "speed": 1.0
 }, {
 "frames": [{
-"duration": 2.5,
-"texture": ExtResource("16_es7p5")
-}, {
 "duration": 1.0,
 "texture": ExtResource("17_r5gis")
+}, {
+"duration": 2.5,
+"texture": ExtResource("16_es7p5")
 }],
 "loop": false,
 "name": &"attack_spear",

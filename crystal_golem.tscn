@@ -3,6 +3,7 @@
 [ext_resource type="PackedScene" path="res://enemy.tscn" id="1_enemy"]
 
 [node name="CrystalGolem" instance=ExtResource("1_enemy")]
+monster_id = "crystal_golem"
 max_hp = 65
 defense = 15
 speed = 20.0

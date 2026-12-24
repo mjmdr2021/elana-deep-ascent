@@ -722,6 +722,7 @@ func _flash_hit() -> void:
 func on_hit(_hit_direction: int, damage: int, _is_magic: bool = false, _attacker: Node = null) -> void:
 	if hp <= 0 or _state == State.ROCK:
 		return
+	GameData.discovered_monsters["graniteus"] = true
 	var final_damage: int = GameData.calc_damage(float(damage), float(defense))
 	apply_boss_damage(final_damage)
 

@@ -43,6 +43,7 @@ var slot_type: SlotType = SlotType.INVENTORY
 var _style: StyleBoxFlat
 var _icon: ColorRect
 var _count_label: Label
+var _cooldown_overlay: ColorRect
 
 func _ready():
 	_style = StyleBoxFlat.new()
@@ -86,6 +87,18 @@ func _ready():
 		key_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(key_hint)
 
+		_cooldown_overlay = ColorRect.new()
+		_cooldown_overlay.color = Color(0, 0, 0, 0.65)
+		_cooldown_overlay.anchor_left = 0.0
+		_cooldown_overlay.anchor_right = 1.0
+		_cooldown_overlay.anchor_top = 1.0
+		_cooldown_overlay.anchor_bottom = 1.0
+		_cooldown_overlay.offset_bottom = 0
+		_cooldown_overlay.offset_top = 0
+		_cooldown_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_cooldown_overlay.visible = false
+		add_child(_cooldown_overlay)
+
 	refresh()
 
 # Click = use. Fires on release, so drag-to-rearrange (press + move,
@@ -110,6 +123,16 @@ func _on_quickslot_mouse_entered() -> void:
 func _on_quickslot_mouse_exited() -> void:
 	if HUD.hovered_quickslot_slot == slot_index:
 		HUD.hovered_quickslot_slot = -1
+
+func set_cooldown_ratio(ratio: float) -> void:
+	if _cooldown_overlay == null:
+		return
+	ratio = clamp(ratio, 0.0, 1.0)
+	if ratio <= 0.0:
+		_cooldown_overlay.visible = false
+	else:
+		_cooldown_overlay.visible = true
+		_cooldown_overlay.offset_top = -size.y * ratio
 
 func set_selected(selected: bool) -> void:
 	_style.border_color = Color(1, 1, 0) if selected else Color(0.45, 0.45, 0.45)

@@ -96,11 +96,7 @@ func _tick_eggs(delta: float) -> void:
 	_egg_timer -= delta
 	if _egg_timer <= 0.0:
 		_egg_timer = egg_lay_interval
-		if not _player_in_egg_vicinity():
-			print("[ant_queen] egg timer fired but player out of vicinity range (", egg_vicinity_radius, ")")
-		elif _own_eggs().size() >= max_eggs:
-			print("[ant_queen] egg timer fired but egg cap (", max_eggs, ") already reached")
-		else:
+		if _player_in_egg_vicinity() and _own_eggs().size() < max_eggs:
 			_lay_egg()
 
 func _player_in_egg_vicinity() -> bool:
@@ -166,7 +162,6 @@ func _find_clear_egg_spot(half_height: float) -> Vector2:
 		query.collision_mask = 1  # terrain
 		if space.intersect_point(query, 1).is_empty():
 			return candidate
-	print("[ant_queen] _find_clear_egg_spot: all ", EGG_SPAWN_ATTEMPTS, " attempts hit terrain")
 	return Vector2.INF
 
 # Generic hit_handler.gd hook (any enemy can implement this to react to its

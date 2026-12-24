@@ -18,6 +18,7 @@ func _ready():
 	_build_buttons(bg)
 	_build_settings(layer)
 	_build_test_zone_button(bg)
+	_build_practice_room_button(bg)
 
 func _build_title(parent: Control) -> void:
 	var area = CenterContainer.new()
@@ -177,6 +178,50 @@ func _on_load_test_zone() -> void:
 	HUD.set_hud_visible(true)
 	# Same threaded hand-off as New Game/Continue — see their comments above.
 	GameData.pending_scene_load = "res://light_test.tscn"
+	get_tree().change_scene_to_file("res://loading_screen.tscn")
+
+# 2026-12-23, user explicit: "can you just code a new tscn... i want to
+# access it in main menu" -- same dev-shortcut shape as Load Test Zone
+# above, just warping into practice_room.tscn (open floor + TrainingDummy
+# instances) instead of light_test.tscn.
+func _build_practice_room_button(parent: Control) -> void:
+	var btn = GameData.make_styled_button("Practice Room", Vector2(160, 32), 12)
+	btn.anchor_left = 0.0
+	btn.anchor_top = 1.0
+	btn.anchor_right = 0.0
+	btn.anchor_bottom = 1.0
+	btn.offset_left = 24
+	btn.offset_top = -96
+	btn.offset_right = 184
+	btn.offset_bottom = -64
+	btn.modulate = Color(1.0, 1.0, 1.0, 0.6)
+	btn.pressed.connect(_on_load_practice_room)
+	parent.add_child(btn)
+
+func _on_load_practice_room() -> void:
+	# 2026-12-23, real bug found (user: "no dev toggle. i cant attack.") --
+	# elana.gd's whole attack-input gate (_process()) requires
+	# received_stone_being_power, AND loading_screen.gd unconditionally
+	# re-applies HUD visibility from this same flag right before the scene
+	# switch -- so just calling set_hud_visible(true) here wasn't enough,
+	# it got silently stomped back to false by that flag being unset.
+	# Setting the flag itself fixes both at once.
+	GameData.received_stone_being_power = true
+	HUD.set_hud_visible(true)
+	# 2026-12-23, user explicit: "have elena on max lvl and unlocked all
+	# skills including air dash and toggle hitbox and logs on too... also
+	# have complete ores in quickslot" -- reuses the same dev-cheat/toggle
+	# functions the manual dev-panel buttons already call, just fired once
+	# automatically on entry instead of needing to click each one by hand.
+	GameData.dev_set_max_level()
+	GameData.dev_max_all_skills()
+	GameData.air_dash_enabled = true
+	if not GameData.dev_show_hitboxes:
+		HUD._on_show_hitboxes_toggled()
+	if not GameData.dev_show_logs:
+		HUD._on_show_dev_logs_toggled()
+	HUD._on_fill_ores()
+	GameData.pending_scene_load = "res://practice_room.tscn"
 	get_tree().change_scene_to_file("res://loading_screen.tscn")
 
 func _on_new_game() -> void:

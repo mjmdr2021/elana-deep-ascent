@@ -48,5 +48,4 @@ func _on_area_entered(area: Area2D) -> void:
 	if not enemy.is_in_group("enemies"):
 		return
 	_hit.append(enemy)
-	enemy.velocity.x += direction * 80.0
 	enemy.on_hit(direction, damage, true, source)

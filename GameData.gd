@@ -14,19 +14,19 @@ const WEAPON_DATA = {
 	},
 	"sword": {
 		"attack_speed": 18, "knockback_x": 55.0, "knockback_y": -45.0,
-		"has_stun": false, "stun_duration": 0.0, "swing_window": 0.1,
+		"has_stun": false, "stun_duration": 0.0, "swing_window": 0.12,
 		"heavy_multiplier": 2.0, "color": Color(1.0, 0.85, 0.2), "hitbox_size": Vector2(32, 26),
 		"weapon_power": 1.5, "weapon_base_cooldown": 0.55,
 	},
 	"chain_claw": {
 		"attack_speed": 50, "knockback_x": 0.0, "knockback_y": 0.0,
-		"has_stun": true, "stun_duration": 0.1, "swing_window": 0.12,
+		"has_stun": true, "stun_duration": 0.1, "swing_window": 0.1,
 		"heavy_multiplier": 1.5, "color": Color(0.9, 0.5, 0.1), "hitbox_size": Vector2(12, 18),
 		"weapon_power": 1.0, "weapon_base_cooldown": 0.45,
 	},
 	"spear": {
-		"attack_speed": 10, "knockback_x": 85.0, "knockback_y": -50.0,
-		"has_stun": true, "stun_duration": 0.2, "swing_window": 0.15,
+		"attack_speed": 10, "knockback_x": 85.0, "knockback_y": 0.0,
+		"has_stun": true, "stun_duration": 0.2, "swing_window": 0.16,
 		"heavy_multiplier": 2.5, "color": Color(0.3, 0.7, 1.0), "hitbox_size": Vector2(56, 16),
 		"weapon_power": 1.7, "weapon_base_cooldown": 0.55,
 	},
@@ -388,6 +388,19 @@ const STRONG_SHOCK_STUN_DURATION: float = 1.5
 # freeze_chance), Shock always applies on any elec hit, no skill gate.
 const ELEC_SHOCK_ENEMY_STUN_DURATION: float = 0.2
 var dev_no_cooldowns = false  # Dev toggle — forces every cooldown to stay at 0 while on
+var dev_show_hitboxes = false  # Dev toggle — draws Elana's active attack hitbox outline
+var dev_show_logs = false  # Dev toggle — shows dev_log() output in an on-screen panel
+var dev_log_lines: Array = []
+const DEV_LOG_MAX_LINES: int = 10
+
+# Shared sink for on-screen dev logging (hud.gd reads dev_log_lines when
+# dev_show_logs is on). Callers should still print() too if they want the
+# real console copy -- this doesn't replace that, it's an in-game view of
+# the same kind of line for when the console isn't visible.
+func dev_log(msg: String) -> void:
+	dev_log_lines.append(msg)
+	if dev_log_lines.size() > DEV_LOG_MAX_LINES:
+		dev_log_lines.pop_front()
 var dev_fixed_zoom_1x = false  # Dev toggle — locks camera to 1x zoom instead of the dynamic system
 var dev_fixed_zoom_0_1x = false  # Dev toggle (2026-08-22) — locks camera to 0.1x zoom, a very wide debug view
 var screen_shake_enabled = true  # Dev toggle — heavy hits/impacts shake the camera
@@ -489,6 +502,7 @@ var item_use_cooldown_enabled: bool = true
 var room_state = {}  # { "res://scene.tscn": { "NodeName": true } }
 var seen_items: Dictionary = {}  # { "herbAgility": true, ... } — first-consume tutorial tooltip
 var shop_purchases: Dictionary = {}  # { "res://scene.tscn": { "Moleman::ore1": 3, ... } }
+var discovered_monsters: Dictionary = {}  # { "cobblecroak": true, ... } — first time that monster type took damage
 
 # ── Skill tree API ───────────────────────────────────────────────────────────
 
@@ -1097,6 +1111,7 @@ func reset() -> void:
 	room_state = {}
 	seen_items = {}
 	shop_purchases = {}
+	discovered_monsters = {}
 	for i in 25:
 		inventory_slots[i] = {"item": "", "count": 0}
 	for i in 10:
@@ -1166,6 +1181,7 @@ func save_game() -> void:
 		"active_ritual_node": active_ritual_node,
 		"default_scene": default_scene, "default_spawn_id": default_spawn_id,
 		"room_state": room_state, "seen_items": seen_items, "shop_purchases": shop_purchases,
+		"discovered_monsters": discovered_monsters,
 		"stone_being_met": stone_being_met,
 		"received_stone_being_power": received_stone_being_power,
 		"glint_scout_tutorial_done": glint_scout_tutorial_done,
@@ -1233,6 +1249,7 @@ func load_game() -> bool:
 	room_state = parsed.get("room_state", room_state)
 	seen_items = parsed.get("seen_items", seen_items)
 	shop_purchases = parsed.get("shop_purchases", shop_purchases)
+	discovered_monsters = parsed.get("discovered_monsters", discovered_monsters)
 	stone_being_met = parsed.get("stone_being_met", stone_being_met)
 	received_stone_being_power = parsed.get("received_stone_being_power", received_stone_being_power)
 	glint_scout_tutorial_done = parsed.get("glint_scout_tutorial_done", glint_scout_tutorial_done)
@@ -1313,7 +1330,7 @@ func make_styled_button(label: String, min_size: Vector2 = Vector2(200, 36), fon
 	return btn
 
 var window_mode: int = 0
-var window_resolution: Vector2i = Vector2i(1280, 720)
+var window_resolution: Vector2i = Vector2i(1920, 1080)  # matches project.godot's actual boot viewport size
 const RESOLUTIONS: Array = [Vector2i(1280, 720), Vector2i(1600, 900), Vector2i(1920, 1080)]
 const RESOLUTION_LABELS: Array = ["1280×720 (720p)", "1600×900 (900p)", "1920×1080 (1080p)"]
 

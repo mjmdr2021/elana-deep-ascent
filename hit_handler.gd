@@ -3,6 +3,14 @@ extends Node
 @onready var _enemy = get_parent()
 @onready var _visual = get_parent().get_node_or_null("AnimatedSprite2D")
 var _flash_material: ShaderMaterial = null
+# Must match base_enemy.gd's own JUGGLE_FLOAT_DURATION -- duplicated rather
+# than read cross-script since it's a const, not an instance property
+# (.get()/.set() only reach the latter). This script only ever attaches to
+# base_enemy.gd-derived enemies (every boss-tier script bypasses
+# hit_handler.gd entirely with its own on_hit()/on_elemental_hit()), same
+# invariant the direct _pending_knockback writes below already rely on, so
+# a direct _enemy._juggle_float_timer write is safe the same way.
+const JUGGLE_FLOAT_DURATION: float = 0.5
 
 func _ready() -> void:
 	if _visual == null:
@@ -63,6 +71,24 @@ func _apply_damage(hit_direction: int, damage: int) -> int:
 			GameData.last_hit_is_crit = false
 			return 0
 	_enemy.direction = -hit_direction
+	# First hit of this monster type unlocks it in the V dictionary. Skips
+	# infinite_hp enemies (practice-room training dummies) — not real monsters.
+	if _enemy.get("infinite_hp") != true and _enemy.has_method("get_monster_id"):
+		GameData.discovered_monsters[_enemy.get_monster_id()] = true
+	# 2026-12-23, user explicit: "have dummy infinite hp in practice room" --
+	# duck-typed opt-in (same safety pattern as every other optional field
+	# in this file), so only an enemy that explicitly declares
+	# infinite_hp = true (training_dummy.gd's practice-room instances)
+	# takes this path. Still computes/shows a real damage number and
+	# returns it (nonzero) so on_hit()/on_elemental_hit() still run their
+	# normal flash/knockback/juggle-float feedback -- it just never
+	# touches _enemy.hp, so it can't be instakilled by Executioner below
+	# or worn down to 0 by normal damage.
+	if _enemy.get("infinite_hp") == true:
+		var effective_defense_inf = float(_enemy.defense) * (1.0 - GameData.armor_penetration)
+		var final_damage_inf = GameData.calc_damage(float(damage), effective_defense_inf)
+		GameData.spawn_crit_aware_damage_number(final_damage_inf, _enemy.global_position)
+		return final_damage_inf
 	# Executioner — instakill at ≤15% HP
 	if GameData.executioner_chance > 0.0:
 		var emax: float = _get_enemy_max_hp()
@@ -147,6 +173,18 @@ func on_elemental_hit(element: String, hit_direction: int, damage: int, attacker
 	if _enemy.hp <= 0:
 		_die(attacker)
 		return
+	# 2026-09-06, user explicit: "reset the float when hit by elena, so she
+	# can juggle them in air too" -- any landed hit while airborne
+	# (re)arms the juggle-float window, not just the initial upward-
+	# knockback toss, so chained hits keep her afloat. .set() instead of a
+	# direct write (real bug found: training_dummy.gd duck-types most
+	# HitHandler fields but not this new one -- a direct `._juggle_float_
+	# timer =` crashed with "Invalid assignment... on a base object of type
+	# CharacterBody2D (training_dummy.gd)". .set() silently no-ops instead
+	# on anything that hasn't declared the field, same safety
+	# freeze_immune_timer already relies on above.
+	if not _enemy.is_on_floor():
+		_enemy.set("_juggle_float_timer", JUGGLE_FLOAT_DURATION)
 	_flash_hit()
 	await get_tree().create_timer(0.1).timeout
 	_set_flash_color(Color(0.4, 0.75, 1.0) if _enemy.is_frozen else _enemy.original_color)
@@ -167,6 +205,10 @@ func on_hit(hit_direction: int, damage: int = 10, is_magic: bool = false, attack
 				_enemy.is_stunned = true
 		_die(attacker)
 		return
+	# Same juggle-float (re)arm as on_elemental_hit() above (.set(), see
+	# that comment for why not a direct write).
+	if not _enemy.is_on_floor():
+		_enemy.set("_juggle_float_timer", JUGGLE_FLOAT_DURATION)
 	_flash_hit()
 	if is_magic:
 		await get_tree().create_timer(0.1).timeout

@@ -65,6 +65,7 @@
 [ext_resource type="PackedScene" uid="uid://8m2jsomkmfy4" path="res://cobblecroak.tscn" id="62_sxj8r"]
 [ext_resource type="PackedScene" uid="uid://c4lggno5h2rfa" path="res://wyrmbat.tscn" id="63_wyrmbat"]
 [ext_resource type="PackedScene" uid="uid://btwnjj1238no7" path="res://graniteus.tscn" id="64_graniteus"]
+[ext_resource type="PackedScene" uid="uid://cjj5k57lefs6e" path="res://training_dummy.tscn" id="66_gin1q"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_fogoverlay"]
 shader = ExtResource("52_fogshader")
@@ -143,7 +144,6 @@ pivot_offset = Vector2(904, 432)
 color = Color(0.2, 0.11764706, 0, 0.9254902)
 
 [node name="CanvasModulate" type="CanvasModulate" parent="." unique_id=131961921]
-visible = false
 z_index = 1
 color = Color(0.1434817, 0.0862168, 0.027734473, 0.94509804)
 
@@ -177,7 +177,6 @@ mouse_filter = 2
 
 [node name="BootCover" type="CanvasLayer" parent="FogOfWar" unique_id=1202631726]
 layer = 100
-visible = false
 
 [node name="ColorRect" type="ColorRect" parent="FogOfWar/BootCover" unique_id=62101562]
 anchors_preset = 15
@@ -1478,3 +1477,11 @@ shape = SubResource("RectangleShape2D_twins_arena")
 [node name="Boss1HoleEntranceCutscene" parent="TwinsArenaBounds" unique_id=1469286479 instance=ExtResource("45_aiqx0")]
 position = Vector2(-1892, -680)
 cutscene_type = 5
+
+[node name="TrainingDummy" parent="." unique_id=613655808 instance=ExtResource("66_gin1q")]
+position = Vector2(-280, -1400)
+motion_mode = 1
+
+[node name="TrainingDummy2" parent="." unique_id=1300556835 instance=ExtResource("66_gin1q")]
+position = Vector2(528, -1000)
+floating = false

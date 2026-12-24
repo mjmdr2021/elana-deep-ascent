@@ -6,7 +6,18 @@ extends CharacterBody2D
 @export var hp_regen: float = 0.0
 @export var deaggro_time: float = 2.0
 @export var freeze_sprite_on_stun: bool = true
+# Key into monster_data.gd's MONSTER_REGISTRY for the V dictionary. Left blank
+# on most scenes — falls back to the script's own filename (get_monster_id()),
+# so only enemy.gd-based scenes sharing one script under different identities
+# need this set explicitly in the Inspector.
+@export var monster_id: String = ""
 var skip_removed_check: bool = false
+
+func get_monster_id() -> String:
+	if monster_id != "":
+		return monster_id
+	var script_path: String = (get_script() as Script).resource_path
+	return script_path.get_file().get_basename()
 
 # Elemental damage multipliers — 1.0 = normal, >1.0 = weak (takes more),
 # <1.0 = resistant (takes less), 0.0 = fully immune. Read by
@@ -25,6 +36,82 @@ var target = null
 var is_stunned: bool = false
 var is_frozen: bool = false
 var stun_timer: float = 0.0
+# 2026-09-06, user explicit: "i plan on making the enemies float longer
+# when flung up in air and reset the float when hit by elena, so she can
+# juggle them in air too" (part of a larger planned air-attack-variety/
+# juggle system, see the backlog memory). Set from hit_handler.gd on ANY
+# landed hit while airborne (not just the initial upward-knockback toss),
+# so a follow-up hit while still floating refreshes it back to full rather
+# than counting down from the first hit alone. Read via the safe
+# get()/set() pattern hit_handler.gd already uses for freeze_immune_timer,
+# so boss-tier scripts that don't extend base_enemy.gd at all just silently
+# no-op instead of erroring.
+var _juggle_float_timer: float = 0.0
+const JUGGLE_FLOAT_DURATION: float = 0.5
+# Set alongside _pending_knockback (via .set(), same safety reasoning as
+# every other optional field here) by elana.gd, only for the specific
+# attacks tagged into the "knockup_special_float" system -- see the
+# consumption block in _physics_process() for the full explanation.
+var _pending_knockup_special_float: bool = false
+# 2026-09-07, user explicit: "when knocked up, when reaching highest point,
+# it gets slower. and when going to fall, it starts slow to normal
+# gravity... floaty." Replaces plain constant-gravity for the whole
+# duration of any upward-knockback arc: normal gravity while still rising
+# fast, a strong slowdown near the peak (whether still barely rising or
+# barely falling), then gravity gradually ramps back up to full strength
+# as it actually starts falling and picks up speed. "Strong float" per
+# user's own choice between the two options offered.
+var _knockup_active: bool = false
+# 2026-09-07, rebuilt as one smooth symmetric curve (user: "does the scale
+# of slowing to peak exponential? like fast normal first then gradually
+# slows to the peak, and very slowly fall then goes back to normal speed?"
+# -> "rebuild as a smooth curve"). The previous version was a hard SNAP
+# into slow-mode past a threshold, flat through the whole peak, then a
+# gradual ramp back out on the fall side only -- asymmetric (sudden in,
+# gradual out) and, at the old numbers, a ~2.5s crawl ("ITS TOO MUCH").
+# Replaced with a single formula, symmetric on both sides of the peak:
+# gravity scale is a smooth (smoothstep-eased) function of how close
+# |velocity.y| is to zero -- full strength far from the peak in EITHER
+# direction, easing down smoothly as it approaches zero, weakest exactly
+# at the peak, then easing back up smoothly as it moves away falling.
+# Numbers cut way down from the old ones too (250/0.06/500) -- much
+# smaller reach and a much less extreme minimum, so this reads as a real
+# but brief hang, not a multi-second float.
+# 2026-09-07, user explicit: "change the cap of velocity to 85% of the
+# knock up Y" -- was a flat 150 shared by every qualifying attack
+# regardless of how strong its own launch was; now computed per-launch
+# instead (see the consumption block below, _knockup_ease_range), sized
+# relative to THAT hit's own knockback magnitude -- a bigger launch gets a
+# proportionally bigger floaty window, a smaller one gets a smaller one.
+# This constant is now only a fallback default, not read by the curve
+# itself directly.
+const KNOCKUP_EASE_RANGE_FALLBACK: float = 150.0
+var _knockup_ease_range: float = KNOCKUP_EASE_RANGE_FALLBACK
+# 2026-09-07, user explicit ("make the gravity reach 0 at peak") -> caught
+# their own real bug before it shipped ("wait if i did 0 gravity at peak.
+# its not gonna go down?") -- exactly 0.0 here is a genuine mathematical
+# dead-stop: velocity.y += gravity*scale*delta with scale itself a function
+# of velocity.y means once velocity.y hits exactly 0, scale is 0, so that
+# frame adds nothing, so velocity.y is STILL exactly 0 next frame, forever
+# -- it would float at the peak permanently and never land. 0.02 (2%
+# gravity) instead -- visually reads as true weightlessness but guarantees
+# it always eventually accumulates enough to actually fall.
+const KNOCKUP_PEAK_GRAVITY_SCALE: float = 0.02  # gravity strength exactly at the peak (velocity.y == 0)
+# Stun used to be pre-computed from a constant-gravity flight-time formula
+# (t = 2*|vy|/gravity + 0.3) -- with gravity no longer constant during the
+# arc, that formula would just be wrong (real airtime is longer than it
+# predicts). Reworked to track the REAL event instead: stays stunned the
+# entire time _knockup_active is true (see the placeholder below), then
+# _apply_gravity() finalizes the real 0.3s buffer the instant it actually
+# detects landing, rather than guessing in advance.
+const KNOCKUP_STUN_PLACEHOLDER: float = 999.0
+const KNOCKUP_LANDING_STUN_BUFFER: float = 0.3
+# 2026-12-23, user explicit: "flying training dummy. behaves like flying
+# enemies" -- rather than hack flying behavior into training_dummy.gd,
+# reuses the real flying_enemy.gd/tscn directly (same hit_handler.gd
+# infinite_hp check already built for the practice-room dummies, now
+# available to ANY base_enemy.gd-derived enemy, not just training dummies).
+@export var infinite_hp: bool = false
 var freeze_immune_timer: float = 0.0
 var burn_damage: int = 0
 var burn_ticks_remaining: int = 0
@@ -161,9 +248,44 @@ func _on_aggro_zone_body_exited(body: Node) -> void:
 func _physics_process(delta: float) -> void:
 	if _pending_knockback != Vector2.ZERO:
 		velocity = _pending_knockback
-		stun_timer = max(stun_timer, 0.5)
+		# 2026-09-06/07, user explicit: "are enemies stunned when knocked
+		# up? ...stun them on whole duration of knock up + .3 second," then
+		# reworked 09-07 once gravity during the arc stopped being constant
+		# (see _knockup_active/_apply_gravity() below) -- a flight-time
+		# FORMULA can't predict real airtime anymore once the arc has a
+		# floaty peak and an eased fall, so this just marks "stunned until
+		# actually landed" (the placeholder below) and _apply_gravity()
+		# finalizes the real 0.3s buffer the instant it detects landing.
+		# Non-upward knockback (horizontal-only hits like Sweep) keeps the
+		# original flat 0.5s -- there's no arc to track for those.
+		# 2026-09-07, user explicit ("lets name this knockup_special_float.
+		# applied to only[:] fist/sword/chain claw/spear/warhammer swing up,
+		# sword heavy") -- gated the whole floaty arc behind this tag
+		# instead of any negative Y triggering it. Before this, even a
+		# plain weapon's own default knockback_y (e.g. sword's base -45)
+		# was launching into the full floaty system, which was never the
+		# intent -- only these 6 named attacks should.
+		# 2026-12-23, temp diagnostic -- user: "why is the swing up from the
+		# spear not triggering it. add logs." Logs both the trigger AND why
+		# it didn't fire, so we can see the actual values instead of
+		# guessing. Remove once confirmed.
+		var _juggle_trigger_log: String = "[JuggleTrigger] %s: pending_kb=%s special_float=%s -> %s" % [name, _pending_knockback, _pending_knockup_special_float, "ACTIVATED" if (_pending_knockback.y < 0.0 and _pending_knockup_special_float) else "skipped"]
+		print(_juggle_trigger_log)
+		GameData.dev_log(_juggle_trigger_log)
+		if _pending_knockback.y < 0.0 and _pending_knockup_special_float:
+			_knockup_active = true
+			# Sized to THIS launch's own strength, not a shared flat number
+			# -- see _knockup_ease_range's own comment above.
+			# 2026-09-07, user: "I WANT IT SLOWER TO THE PEAK" -- widened
+			# from 75% to 120% of the launch's own knockup so velocity
+			# stays in the flat/slow part of the curve for longer.
+			_knockup_ease_range = abs(_pending_knockback.y) * 1.2
+			stun_timer = max(stun_timer, KNOCKUP_STUN_PLACEHOLDER)
+		else:
+			stun_timer = max(stun_timer, 0.5)
 		is_stunned = true
 		_pending_knockback = Vector2.ZERO
+		_pending_knockup_special_float = false
 	_apply_gravity(delta)
 	_tick_attack(delta)
 	# Pause horizontal movement for the whole attacking state (windup through
@@ -230,6 +352,58 @@ func _attack_hit_delay() -> float:
 	return 4.0 / speed if speed > 0.0 else attack_windup_time
 
 func _apply_gravity(delta: float) -> void:
+	# 2026-09-07, real bug found (user: "i tested it didnt float and didnt
+	# slow fall"): _knockup_active's own eased curve below was being
+	# checked SECOND, after this juggle-float hard freeze -- since
+	# hit_handler.gd arms _juggle_float_timer on EVERY airborne hit
+	# (including knockup ones, same hit), the freeze fired first and
+	# clamped velocity.y to a flat 0 for up to JUGGLE_FLOAT_DURATION (0.5s)
+	# BEFORE the floaty ease ever got a chance to run at all -- so what
+	# should have been a smooth slow-down-then-ease-in instead looked like
+	# nothing changed until the freeze wore off. _knockup_active now checked
+	# first -- its own curve already produces a (better, smoother) hang, so
+	# it takes priority; the flat freeze below is now only a fallback for
+	# airborne hits with no vertical component at all (e.g. a horizontal-
+	# only Sweep landed while still airborne from an earlier launch).
+	if _knockup_active:
+		# 2026-09-07, real bug found (user's own logs proved it: every
+		# single knockup logged "LANDED" instantly, zero per-frame airborne
+		# logs ever printed) -- is_on_floor() reflects the PREVIOUS frame's
+		# move_and_slide() result, not real-time position. Since whatever
+		# just got hit was standing on the ground right up until the hit
+		# landed, is_on_floor() was still true on the exact same frame the
+		# launch fires -- this treated "was on the floor a moment ago,
+		# before I even started rising" as an already-completed landing,
+		# clearing _knockup_active before the arc ever played out at all.
+		# velocity.y >= 0.0 required first -- can't have landed while still
+		# rising, so this can only trigger once actually descending again.
+		if velocity.y >= 0.0 and is_on_floor():
+			# Landed for real -- finalize the actual stun buffer here
+			# instead of the KNOCKUP_STUN_PLACEHOLDER it's been sitting at
+			# since launch (see the consumption block's own comment above).
+			_knockup_active = false
+			stun_timer = KNOCKUP_LANDING_STUN_BUFFER
+			return
+		# 2026-09-07, settled on ease-OUT (user: "EASE OUT IS BETTER") --
+		# changes fastest right at the peak, flattens out with distance.
+		# Range is _knockup_ease_range (75% of THIS launch's own strength,
+		# set once at launch time above -- lowered from 85%), not a flat
+		# shared constant. Confirmed symmetric either direction (user
+		# asked directly) -- same curve rising into the peak or falling
+		# away from it, since it's keyed on abs(velocity.y).
+		var t: float = clamp(abs(velocity.y) / _knockup_ease_range, 0.0, 1.0)
+		# 2026-09-07, steepness lowered 10 -> 4 alongside the range widening
+		# above -- paired, these make the curve read as "slower to the
+		# peak" per user request. Known tradeoff: with steepness 4 the
+		# curve never quite reaches 100% scale even at t=1 (caps ~93.9%),
+		# vs. ~99.9% at steepness 10 -- accepted as-is, not renormalized.
+		var eased_t: float = 1.0 - pow(2.0, -4.0 * t)
+		var scale: float = lerp(KNOCKUP_PEAK_GRAVITY_SCALE, 1.0, eased_t)
+		velocity.y += gravity * scale * delta
+		return
+	if _juggle_float_timer > 0.0 and velocity.y >= 0.0:
+		velocity.y = 0.0
+		return
 	if not is_on_floor():
 		velocity.y += gravity * delta
 
@@ -296,6 +470,8 @@ func apply_poison(damage_per_tick: int, ticks: int = 8) -> void:
 	poison_tick_timer = 1.0
 
 func _tick_timers(delta: float) -> void:
+	if _juggle_float_timer > 0.0:
+		_juggle_float_timer -= delta
 	if not is_stunned:
 		attack_cooldown -= delta * slow_factor
 		if attack_anim_timer > 0.0:
@@ -325,23 +501,25 @@ func _tick_timers(delta: float) -> void:
 		if burn_tick_timer <= 0.0:
 			burn_tick_timer = 1.0
 			burn_ticks_remaining -= 1
-			hp -= burn_damage
-			regen_delay_timer = 3.0
 			GameData.spawn_damage_number(burn_damage, global_position, Color(1.0, 0.45, 0.05))
-			if hp <= 0:
-				burn_ticks_remaining = 0
-				$HitHandler._die()
+			if not infinite_hp:
+				hp -= burn_damage
+				regen_delay_timer = 3.0
+				if hp <= 0:
+					burn_ticks_remaining = 0
+					$HitHandler._die()
 	if poison_ticks_remaining > 0:
 		poison_tick_timer -= delta
 		if poison_tick_timer <= 0.0:
 			poison_tick_timer = 1.0
 			poison_ticks_remaining -= 1
-			hp -= poison_damage
-			regen_delay_timer = 3.0
 			GameData.spawn_damage_number(poison_damage, global_position, Color(0.4, 0.9, 0.3))
-			if hp <= 0:
-				poison_ticks_remaining = 0
-				$HitHandler._die()
+			if not infinite_hp:
+				hp -= poison_damage
+				regen_delay_timer = 3.0
+				if hp <= 0:
+					poison_ticks_remaining = 0
+					$HitHandler._die()
 	if deaggro_timer > 0:
 		deaggro_timer -= delta
 		if deaggro_timer <= 0:

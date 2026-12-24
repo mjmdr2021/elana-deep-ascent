@@ -3,6 +3,7 @@
 [ext_resource type="PackedScene" path="res://enemy.tscn" id="1_enemy"]
 
 [node name="Swarmer" instance=ExtResource("1_enemy")]
+monster_id = "swarmer"
 scale = Vector2(0.6, 0.6)
 max_hp = 2
 defense = 0
