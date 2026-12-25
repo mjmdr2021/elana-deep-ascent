@@ -27,6 +27,11 @@ window/size/viewport_height=1080
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 
+[gui]
+
+theme/custom_font="res://assets/fonts/cave_pixel_text.tres"
+theme/default_font_size=18
+
 [input]
 
 ui_accept={

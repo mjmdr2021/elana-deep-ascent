@@ -110,7 +110,7 @@ func _ready() -> void:
 	var label = Label.new()
 	label.text = "DUMMY"
 	label.position = Vector2(-18, -63)
-	label.add_theme_font_size_override("font_size", 10)
+	label.add_theme_font_size_override("font_size", 12)
 	add_child(label)
 
 	var hit_handler = load("res://hit_handler.gd").new()

@@ -41,14 +41,15 @@ var slot_index: int = 0
 var slot_type: SlotType = SlotType.INVENTORY
 
 const UI = "res://assets/ui_assets/4x_ready_to_use/04_quickslots/"
+const INVENTORY_SLOT_UI = "res://assets/inventory_roll_assets/slots/"
 
-var _style: StyleBoxFlat
 var _icon: ColorRect
 var _count_label: Label
 var _cooldown_overlay: ColorRect
 var _quickslot_bg: TextureRect
 var _quickslot_number: TextureRect
 var _quickslot_selected: bool = false
+var _inventory_bg: TextureRect
 
 func _ready():
 	if slot_type == SlotType.QUICKSLOT:
@@ -60,17 +61,24 @@ func _ready():
 		_quickslot_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(_quickslot_bg)
 	else:
-		_style = StyleBoxFlat.new()
-		_style.bg_color = Color(0.08, 0.08, 0.08)
-		_style.set_border_width_all(2)
-		_style.border_color = Color(0.45, 0.45, 0.45)
-		add_theme_stylebox_override("panel", _style)
+		# Same idea for the inventory roll's own pocket-slot art (normal/
+		# hover swapped by hand) — sits over the pocket grid already baked
+		# into the roll's background texture.
+		_inventory_bg = TextureRect.new()
+		_inventory_bg.texture = load(INVENTORY_SLOT_UI + "slot_normal.png")
+		_inventory_bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+		_inventory_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(_inventory_bg)
 
+	# 48x48 icon with a 4px margin inside the 56x56 slot (both slot types
+	# share that same native size — inventory_roll_assets/positions.txt:
+	# "item icon 48x48, 4 px inside each slot").
 	_icon = ColorRect.new()
-	_icon.anchor_left = 0.15
-	_icon.anchor_right = 0.85
-	_icon.anchor_top = 0.15
-	_icon.anchor_bottom = 0.85
+	_icon.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_icon.offset_left = 4
+	_icon.offset_top = 4
+	_icon.offset_right = -4
+	_icon.offset_bottom = -4
 	_icon.color = Color.TRANSPARENT
 	_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_icon)
@@ -82,7 +90,7 @@ func _ready():
 	_count_label.anchor_bottom = 1.0
 	_count_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_count_label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
-	_count_label.add_theme_font_size_override("font_size", 9)
+	_count_label.add_theme_font_size_override("font_size", 11)
 	_count_label.add_theme_color_override("font_color", Color.WHITE)
 	add_child(_count_label)
 
@@ -122,10 +130,12 @@ func _on_quickslot_gui_input(event: InputEvent) -> void:
 
 func _on_mouse_entered() -> void:
 	HUD.hovered_inventory_slot = slot_index
+	_inventory_bg.texture = load(INVENTORY_SLOT_UI + "slot_hover.png")
 
 func _on_mouse_exited() -> void:
 	if HUD.hovered_inventory_slot == slot_index:
 		HUD.hovered_inventory_slot = -1
+	_inventory_bg.texture = load(INVENTORY_SLOT_UI + "slot_normal.png")
 
 # Same shape as the inventory hover pair above, but for quickslots — lets
 # HUD's number-key handler swap the hovered quickslot into whichever number
@@ -155,7 +165,7 @@ func set_selected(selected: bool) -> void:
 		_quickslot_bg.texture = load(UI + ("slot_selected.png" if selected else "slot_normal.png"))
 		_quickslot_number.texture = load(UI + "numbers/number_%d%s.png" % [(slot_index + 1) % 10, "_selected" if selected else ""])
 	else:
-		_style.border_color = Color(1, 1, 0) if selected else Color(0.45, 0.45, 0.45)
+		_inventory_bg.texture = load(INVENTORY_SLOT_UI + ("slot_selected.png" if selected else "slot_normal.png"))
 
 func refresh() -> void:
 	var data = _get_slot_data()

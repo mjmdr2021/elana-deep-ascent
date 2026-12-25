@@ -90,53 +90,53 @@ const KEY_ITEM_REGISTRY = {
 #       "skill" (must max prereq to unlock, grants ability)
 const SKILL_TREE_DATA: Dictionary = {
 	# Shared gateway
-	"herb_mastery":       { "name": "Herb Mastery",      "type": "stat",    "path": 0, "max_level": 4, "prereq": "", "desc": "+10% herb potency/lvl" },
-	"quick_digestion":    { "name": "★ Quick Digestion", "type": "skill",   "path": 0, "max_level": 1, "prereq": "herb_mastery", "desc": "Herb use ignores the item-use cooldown" },
+	"herb_mastery":       { "name": "Herb Mastery",      "type": "stat",    "path": 0, "max_level": 4, "prereq": "", "desc": "Increases herb potency by 10% per level" },
+	"quick_digestion":    { "name": "★ Quick Digestion", "type": "skill",   "path": 0, "max_level": 1, "prereq": "herb_mastery", "desc": "Using a herb no longer triggers the item-use cooldown" },
 	# Always owned from game start — not spent from SP, no prereq chain.
-	"air_dash_node":      { "name": "★ Air Dash",        "type": "skill",   "path": 0, "max_level": 1, "prereq": "", "desc": "Dash once in mid-air (unlocked from the start)" },
+	"air_dash_node":      { "name": "★ Air Dash",        "type": "skill",   "path": 0, "max_level": 1, "prereq": "", "desc": "Dash once while in mid-air (already unlocked from the start)" },
 	# Life path (1)
-	"vitality":           { "name": "Vitality",           "type": "stat",    "path": 1, "max_level": 3, "prereq": "herb_mastery",    "desc": "+15% max HP/lvl" },
-	"iron_body":          { "name": "Iron Body",          "type": "passive",  "path": 1, "max_level": 3, "prereq": "vitality",         "desc": "20s no dmg → HP barrier" },
-	"herb_heal_plus":     { "name": "Herb Heal+",         "type": "stat",    "path": 1, "max_level": 3, "prereq": "vitality",         "desc": "+15% Heal Herb regen/lvl" },
-	"overheal_shield":    { "name": "Overheal Shield",    "type": "passive",  "path": 1, "max_level": 3, "prereq": "herb_heal_plus",  "desc": "+33% overheal→shield/lvl" },
-	"last_stand":         { "name": "Last Stand",         "type": "passive",  "path": 1, "max_level": 3, "prereq": "herb_heal_plus",  "desc": "Heal 30-50% HP on low HP" },
-	"fortitude":          { "name": "Fortitude",          "type": "stat",    "path": 1, "max_level": 3, "prereq": "herb_heal_plus",  "desc": "+5% dmg reduction/lvl" },
-	"elem_resist":        { "name": "Elem Resist",        "type": "passive",  "path": 1, "max_level": 3, "prereq": "fortitude",        "desc": "+10% elemental resist/lvl" },
-	"bulwark":            { "name": "Bulwark",            "type": "passive",  "path": 1, "max_level": 3, "prereq": "fortitude",        "desc": "+10% dmg returned/lvl" },
-	"life_barrier_skill": { "name": "★ Life Barrier",    "type": "skill",   "path": 1, "max_level": 1, "prereq": "fortitude",        "desc": "Barrier absorbs 70% max HP (Heal Herb)" },
+	"vitality":           { "name": "Vitality",           "type": "stat",    "path": 1, "max_level": 3, "prereq": "herb_mastery",    "desc": "Increases max HP by 15% per level" },
+	"iron_body":          { "name": "Iron Body",          "type": "passive",  "path": 1, "max_level": 3, "prereq": "vitality",         "desc": "Going 20 seconds without taking damage grants an HP barrier" },
+	"herb_heal_plus":     { "name": "Herb Heal+",         "type": "stat",    "path": 1, "max_level": 3, "prereq": "vitality",         "desc": "Increases Heal Herb regeneration by 15% per level" },
+	"overheal_shield":    { "name": "Overheal Shield",    "type": "passive",  "path": 1, "max_level": 3, "prereq": "herb_heal_plus",  "desc": "Converts 33% of overheal into a shield per level" },
+	"last_stand":         { "name": "Last Stand",         "type": "passive",  "path": 1, "max_level": 3, "prereq": "herb_heal_plus",  "desc": "Heals 30-50% of max HP when your health gets critically low" },
+	"fortitude":          { "name": "Fortitude",          "type": "stat",    "path": 1, "max_level": 3, "prereq": "herb_heal_plus",  "desc": "Increases damage reduction by 5% per level" },
+	"elem_resist":        { "name": "Elem Resist",        "type": "passive",  "path": 1, "max_level": 3, "prereq": "fortitude",        "desc": "Increases elemental resistance by 10% per level" },
+	"bulwark":            { "name": "Bulwark",            "type": "passive",  "path": 1, "max_level": 3, "prereq": "fortitude",        "desc": "Returns 10% more damage to attackers per level" },
+	"life_barrier_skill": { "name": "★ Life Barrier",    "type": "skill",   "path": 1, "max_level": 1, "prereq": "fortitude",        "desc": "Consuming a Heal Herb grants a barrier that absorbs 70% of max HP" },
 	# Agile path (2)
-	"agility":            { "name": "Agility",            "type": "stat",    "path": 2, "max_level": 3, "prereq": "herb_mastery",    "desc": "+10% jump height/lvl" },
-	"wall_jump_skill":    { "name": "★ Wall Jump",       "type": "skill",   "path": 2, "max_level": 1, "prereq": "agility",          "desc": "Unlock wall jump" },
-	"agility_herb_speed":        { "name": "Agility Herb+",       "type": "stat",    "path": 2, "max_level": 3, "prereq": "agility",          "desc": "+10% move speed (Agility Herb)" },
-	"attack_speed_node":  { "name": "Attack Speed",       "type": "stat",    "path": 2, "max_level": 3, "prereq": "agility_herb_speed",      "desc": "+10% atk speed (Agility Herb)" },
-	"flash_stun_skill":   { "name": "★ Flash Stun",      "type": "skill",   "path": 2, "max_level": 1, "prereq": "attack_speed_node","desc": "Stun all enemies 3s (Agility Herb)" },
-	"luminosity_plus":    { "name": "Luminosity+",        "type": "passive",  "path": 2, "max_level": 3, "prereq": "agility_herb_speed",      "desc": "+1 glow radius tier/lvl; +fog reveal size/lvl" },
-	"scouting_distance":  { "name": "Scouting Distance",  "type": "stat",    "path": 2, "max_level": 3, "prereq": "luminosity_plus",  "desc": "+140 scout leash distance/lvl" },
-	"phantom_blur":       { "name": "Phantom Blur",       "type": "stat",    "path": 2, "max_level": 3, "prereq": "agility_herb_speed",      "desc": "+8% dodge chance/lvl" },
-	"double_jump_skill":  { "name": "★ Double Jump",     "type": "skill",   "path": 2, "max_level": 1, "prereq": "phantom_blur",     "desc": "Unlock double jump" },
-	"dodge_roll_skill":   { "name": "★ Dodge Roll",      "type": "skill",   "path": 2, "max_level": 1, "prereq": "phantom_blur",     "desc": "Unlock dodge roll" },
+	"agility":            { "name": "Agility",            "type": "stat",    "path": 2, "max_level": 3, "prereq": "herb_mastery",    "desc": "Increases jump height by 10% per level" },
+	"wall_jump_skill":    { "name": "★ Wall Jump",       "type": "skill",   "path": 2, "max_level": 1, "prereq": "agility",          "desc": "Unlocks the ability to wall jump" },
+	"agility_herb_speed":        { "name": "Agility Herb+",       "type": "stat",    "path": 2, "max_level": 3, "prereq": "agility",          "desc": "Consuming an Agility Herb increases move speed by 10% per level" },
+	"attack_speed_node":  { "name": "Attack Speed",       "type": "stat",    "path": 2, "max_level": 3, "prereq": "agility_herb_speed",      "desc": "Consuming an Agility Herb increases attack speed by 10% per level" },
+	"flash_stun_skill":   { "name": "★ Flash Stun",      "type": "skill",   "path": 2, "max_level": 1, "prereq": "attack_speed_node","desc": "Consuming an Agility Herb stuns all nearby enemies for 3 seconds" },
+	"luminosity_plus":    { "name": "Luminosity+",        "type": "passive",  "path": 2, "max_level": 3, "prereq": "agility_herb_speed",      "desc": "Increases glow radius by 1 tier and fog reveal size per level" },
+	"scouting_distance":  { "name": "Scouting Distance",  "type": "stat",    "path": 2, "max_level": 3, "prereq": "luminosity_plus",  "desc": "Increases scouting leash distance by 140 per level" },
+	"phantom_blur":       { "name": "Phantom Blur",       "type": "stat",    "path": 2, "max_level": 3, "prereq": "agility_herb_speed",      "desc": "Increases dodge chance by 8% per level" },
+	"double_jump_skill":  { "name": "★ Double Jump",     "type": "skill",   "path": 2, "max_level": 1, "prereq": "phantom_blur",     "desc": "Unlocks the ability to double jump" },
+	"dodge_roll_skill":   { "name": "★ Dodge Roll",      "type": "skill",   "path": 2, "max_level": 1, "prereq": "phantom_blur",     "desc": "Unlocks the ability to dodge roll" },
 	# Elemental path (3)
-	"elemental_potency":         { "name": "Elemental Potency",         "type": "stat",    "path": 3, "max_level": 3, "prereq": "herb_mastery",    "desc": "+10% elemental proj dmg/lvl" },
-	"casting_speed":      { "name": "Casting Speed",      "type": "stat",    "path": 3, "max_level": 3, "prereq": "elemental_potency",       "desc": "+15% cast speed/lvl" },
-	"double_cast":        { "name": "Double Cast",        "type": "passive",  "path": 3, "max_level": 3, "prereq": "casting_speed",    "desc": "2nd proj at 40/70/100% dmg" },
-	"ice_potency":        { "name": "Ice Potency",        "type": "stat",    "path": 3, "max_level": 3, "prereq": "elemental_potency",       "desc": "+10% ice dmg & resist/lvl" },
-	"freeze":             { "name": "Freeze",             "type": "passive",  "path": 3, "max_level": 3, "prereq": "ice_potency",      "desc": "+15% freeze chance/lvl" },
-	"shield_wall_skill":  { "name": "★ Shield Wall",     "type": "skill",   "path": 3, "max_level": 1, "prereq": "freeze",           "desc": "Summon ice wall (Frost Herb)" },
-	"fire_potency":       { "name": "Fire Potency",       "type": "stat",    "path": 3, "max_level": 3, "prereq": "elemental_potency",       "desc": "+10% fire dmg & resist/lvl" },
-	"burn":               { "name": "Burn",               "type": "passive",  "path": 3, "max_level": 3, "prereq": "fire_potency",     "desc": "+20% burn DoT dmg/lvl" },
-	"fire_blast_skill":   { "name": "★ Fire Blast",      "type": "skill",   "path": 3, "max_level": 1, "prereq": "burn",             "desc": "AOE knockback blast (Fire Herb)" },
-	"lightning_potency":  { "name": "Lightning Potency",  "type": "stat",    "path": 3, "max_level": 3, "prereq": "elemental_potency",       "desc": "+10% lightning dmg & resist/lvl" },
-	"chain_lightning":    { "name": "Chain Lightning",    "type": "stat",    "path": 3, "max_level": 3, "prereq": "lightning_potency","desc": "+1 chain target/lvl (70% dmg) · +25px connect range/lvl" },
-	"storm_skill":        { "name": "★ Storm",           "type": "skill",   "path": 3, "max_level": 1, "prereq": "chain_lightning",  "desc": "Continuous lightning (Elec Herb)" },
+	"elemental_potency":         { "name": "Elemental Potency",         "type": "stat",    "path": 3, "max_level": 3, "prereq": "herb_mastery",    "desc": "Increases elemental projectile damage by 10% per level" },
+	"casting_speed":      { "name": "Casting Speed",      "type": "stat",    "path": 3, "max_level": 3, "prereq": "elemental_potency",       "desc": "Increases casting speed by 15% per level" },
+	"double_cast":        { "name": "Double Cast",        "type": "passive",  "path": 3, "max_level": 3, "prereq": "casting_speed",    "desc": "Fires a second projectile at 40/70/100% damage depending on rank" },
+	"ice_potency":        { "name": "Ice Potency",        "type": "stat",    "path": 3, "max_level": 3, "prereq": "elemental_potency",       "desc": "Increases ice damage and resistance by 10% per level" },
+	"freeze":             { "name": "Freeze",             "type": "passive",  "path": 3, "max_level": 3, "prereq": "ice_potency",      "desc": "Increases freeze chance by 15% per level" },
+	"shield_wall_skill":  { "name": "★ Shield Wall",     "type": "skill",   "path": 3, "max_level": 1, "prereq": "freeze",           "desc": "Consuming a Frost Herb summons a wall of ice" },
+	"fire_potency":       { "name": "Fire Potency",       "type": "stat",    "path": 3, "max_level": 3, "prereq": "elemental_potency",       "desc": "Increases fire damage and resistance by 10% per level" },
+	"burn":               { "name": "Burn",               "type": "passive",  "path": 3, "max_level": 3, "prereq": "fire_potency",     "desc": "Increases burn damage over time by 20% per level" },
+	"fire_blast_skill":   { "name": "★ Fire Blast",      "type": "skill",   "path": 3, "max_level": 1, "prereq": "burn",             "desc": "Consuming a Fire Herb unleashes an area knockback blast" },
+	"lightning_potency":  { "name": "Lightning Potency",  "type": "stat",    "path": 3, "max_level": 3, "prereq": "elemental_potency",       "desc": "Increases lightning damage and resistance by 10% per level" },
+	"chain_lightning":    { "name": "Chain Lightning",    "type": "stat",    "path": 3, "max_level": 3, "prereq": "lightning_potency","desc": "Chains to 1 additional target per level at 70% damage, and increases connect range by 25px per level" },
+	"storm_skill":        { "name": "★ Storm",           "type": "skill",   "path": 3, "max_level": 1, "prereq": "chain_lightning",  "desc": "Consuming an Elec Herb unleashes continuous lightning" },
 	# Power path (4)
-	"power_potency":         { "name": "Power Potency",         "type": "stat",    "path": 4, "max_level": 3, "prereq": "herb_mastery",    "desc": "+10% Power Herb dmg/lvl" },
-	"anger_strikes":      { "name": "Anger Strikes",      "type": "passive",  "path": 4, "max_level": 3, "prereq": "power_potency",       "desc": "+1% enemy max HP bonus dmg" },
-	"shockwave":          { "name": "Shockwave",          "type": "passive",  "path": 4, "max_level": 3, "prereq": "power_potency",       "desc": "Shockwave at 60/70/80% dmg" },
-	"penetration":        { "name": "Penetration",        "type": "stat",    "path": 4, "max_level": 3, "prereq": "power_potency",       "desc": "+2% armor ignore/lvl" },
-	"berserker":          { "name": "Berserker",          "type": "passive",  "path": 4, "max_level": 3, "prereq": "penetration",      "desc": "+15/28/40% dmg at low HP" },
-	"executioner":        { "name": "Executioner",        "type": "passive",  "path": 4, "max_level": 3, "prereq": "penetration",      "desc": "+5% insta-kill at ≤15% HP" },
-	"bloodlust":          { "name": "Bloodlust",          "type": "stat",    "path": 4, "max_level": 3, "prereq": "penetration",      "desc": "+5% lifesteal/lvl" },
-	"blood_fury_skill":   { "name": "★ Blood Fury",      "type": "skill",   "path": 4, "max_level": 1, "prereq": "bloodlust",        "desc": "Toggle ×2 dmg, drain 1.5× (Power Herb)" },
+	"power_potency":         { "name": "Power Potency",         "type": "stat",    "path": 4, "max_level": 3, "prereq": "herb_mastery",    "desc": "Increases Power Herb damage by 10% per level" },
+	"anger_strikes":      { "name": "Anger Strikes",      "type": "passive",  "path": 4, "max_level": 3, "prereq": "power_potency",       "desc": "Deals bonus damage equal to 1% of the enemy's max HP per level" },
+	"shockwave":          { "name": "Shockwave",          "type": "passive",  "path": 4, "max_level": 3, "prereq": "power_potency",       "desc": "Releases a shockwave at 60/70/80% damage depending on rank" },
+	"penetration":        { "name": "Penetration",        "type": "stat",    "path": 4, "max_level": 3, "prereq": "power_potency",       "desc": "Increases armor penetration by 2% per level" },
+	"berserker":          { "name": "Berserker",          "type": "passive",  "path": 4, "max_level": 3, "prereq": "penetration",      "desc": "Increases damage by 15/28/40% depending on rank when your health is low" },
+	"executioner":        { "name": "Executioner",        "type": "passive",  "path": 4, "max_level": 3, "prereq": "penetration",      "desc": "Grants a 5% per level chance to instantly kill enemies at or below 15% HP" },
+	"bloodlust":          { "name": "Bloodlust",          "type": "stat",    "path": 4, "max_level": 3, "prereq": "penetration",      "desc": "Increases lifesteal by 5% per level" },
+	"blood_fury_skill":   { "name": "★ Blood Fury",      "type": "skill",   "path": 4, "max_level": 1, "prereq": "bloodlust",        "desc": "Consuming a Power Herb lets you toggle double damage at 1.5× the drain rate" },
 }
 
 # ── Glint Skill Tree ─────────────────────────────────────────────────────────
@@ -144,27 +144,27 @@ const SKILL_TREE_DATA: Dictionary = {
 # All nodes open the path forward at 1 SP (no max-prereq "skill" nodes here).
 const GLINT_SKILL_TREE_DATA: Dictionary = {
 	# Gateway
-	"g_ore_mastery":      { "name": "Ore Mastery",        "type": "stat",    "max_level": 6,  "prereq": "",                  "desc": "+5 Glint max HP/lvl" },
+	"g_ore_mastery":      { "name": "Ore Mastery",        "type": "stat",    "max_level": 6,  "prereq": "",                  "desc": "Increases Glint's max HP by 5 per level" },
 	# Branch 1 — Weapon Enhancement (50 SP)
-	"g_weapon_damage":    { "name": "Weapon Damage",      "type": "stat",    "max_level": 6,  "prereq": "g_ore_mastery",     "desc": "+10% weapon dmg/lvl" },
-	"g_crit_chance":      { "name": "Crit Chance",        "type": "stat",    "max_level": 10, "prereq": "g_weapon_damage",   "desc": "+5% crit chance/lvl" },
-	"g_crit_damage":      { "name": "Crit Damage",        "type": "stat",    "max_level": 5,  "prereq": "g_crit_chance",     "desc": "+15% crit dmg mult/lvl" },
+	"g_weapon_damage":    { "name": "Weapon Damage",      "type": "stat",    "max_level": 6,  "prereq": "g_ore_mastery",     "desc": "Increases weapon damage by 10% per level" },
+	"g_crit_chance":      { "name": "Crit Chance",        "type": "stat",    "max_level": 10, "prereq": "g_weapon_damage",   "desc": "Increases critical hit chance by 5% per level" },
+	"g_crit_damage":      { "name": "Crit Damage",        "type": "stat",    "max_level": 5,  "prereq": "g_crit_chance",     "desc": "Increases critical damage multiplier by 15% per level" },
 	"g_quick_feed":       { "name": "Quick Feed",         "type": "passive", "max_level": 1,  "prereq": "g_ore_mastery",     "desc": "Feeding ores ignores the item-use cooldown" },
-	"g_weapon_mastery":   { "name": "Weapon Mastery",     "type": "stat",    "max_level": 2,  "prereq": "g_crit_chance",     "desc": "-50% transform delay/lvl" },
-	"g_prime_form":       { "name": "Prime Form",         "type": "stat",    "max_level": 4,  "prereq": "g_weapon_mastery",  "desc": "+5% weapon power/lvl while weapon is fresh (first 10s)" },
-	"g_combo_strike":     { "name": "Combo Strike",       "type": "passive", "max_level": 6,  "prereq": "g_weapon_mastery",  "desc": "+4% dmg per combo hit (max = lvl) · breaks after 2s without a hit" },
-	"g_lethal_striker":   { "name": "Lethal Striker",     "type": "stat",    "max_level": 4,  "prereq": "g_weapon_mastery",  "desc": "+5% chance/lvl to shatter armor — bonus dmg vs armored foes · very lethal with Penetration" },
-	"g_executioner":      { "name": "Executioner",        "type": "passive", "max_level": 6,  "prereq": "g_lethal_striker",  "desc": "+5%/lvl dmg per kill stack (max 5, resets 10s after last kill)" },
-	"g_overcharge":       { "name": "Overcharge",         "type": "passive", "max_level": 6,  "prereq": "g_lethal_striker",  "desc": "Re-feeding the same ore stacks +10% dmg (max = lvl)" },
+	"g_weapon_mastery":   { "name": "Weapon Mastery",     "type": "stat",    "max_level": 2,  "prereq": "g_crit_chance",     "desc": "Reduces weapon transform delay by 50% per level" },
+	"g_prime_form":       { "name": "Prime Form",         "type": "stat",    "max_level": 4,  "prereq": "g_weapon_mastery",  "desc": "Increases weapon power by 5% per level while fresh" },
+	"g_combo_strike":     { "name": "Combo Strike",       "type": "passive", "max_level": 6,  "prereq": "g_weapon_mastery",  "desc": "Each combo hit adds 4% damage, stacking up to your rank" },
+	"g_lethal_striker":   { "name": "Lethal Striker",     "type": "stat",    "max_level": 4,  "prereq": "g_weapon_mastery",  "desc": "Increases armor-shatter chance by 5% per level" },
+	"g_executioner":      { "name": "Executioner",        "type": "passive", "max_level": 6,  "prereq": "g_lethal_striker",  "desc": "Increases damage per kill stack by 5% per level" },
+	"g_overcharge":       { "name": "Overcharge",         "type": "passive", "max_level": 6,  "prereq": "g_lethal_striker",  "desc": "Re-feeding an ore stacks a 10% damage bonus" },
 	# Branch 2 — Herb Integration (50 SP)
-	"g_herb_integration": { "name": "Herb Integration",   "type": "passive", "max_level": 1,  "prereq": "g_ore_mastery",     "desc": "Enables herb synergy on weapon · +30% glow radius while herb active" },
+	"g_herb_integration": { "name": "Herb Integration",   "type": "passive", "max_level": 1,  "prereq": "g_ore_mastery",     "desc": "Enables herb synergy on weapon, +30% glow radius" },
 	"g_herb_elemental":   { "name": "Elemental",          "type": "passive", "max_level": 1,  "prereq": "g_herb_integration","desc": "Enables elemental effect on weapon hit (Elemental Herbs)" },
-	"g_slow":             { "name": "Slow",               "type": "passive", "max_level": 8,  "prereq": "g_herb_elemental",  "desc": "Melee hits slow 3s (Frost Herb) · +5% slow/lvl (max 40%)" },
-	"g_burn":             { "name": "Burn",               "type": "passive", "max_level": 8,  "prereq": "g_herb_elemental",  "desc": "Melee hits burn 3s (Fire Herb) · +5% tick dmg/lvl" },
-	"g_chain":            { "name": "Chain",              "type": "passive", "max_level": 8,  "prereq": "g_herb_elemental",  "desc": "Melee hits arc lightning to +1 enemy/lvl (Elec Herb) · 35% of magic dmg per arc · +25px connect range/lvl" },
-	"g_toxic":            { "name": "Toxic",              "type": "passive", "max_level": 8,  "prereq": "g_herb_integration","desc": "Melee hits poison 8s (Heal Herb) · +2% tick dmg/lvl" },
-	"g_lifesteal":        { "name": "Lifesteal",          "type": "passive", "max_level": 8,  "prereq": "g_herb_integration","desc": "+3% melee lifesteal/lvl (Power Herb)" },
-	"g_phantom":          { "name": "Phantom",            "type": "passive", "max_level": 8,  "prereq": "g_herb_integration","desc": "+2% phantom strike chance/lvl (Agility Herb) · inherits crit" },
+	"g_slow":             { "name": "Slow",               "type": "passive", "max_level": 8,  "prereq": "g_herb_elemental",  "desc": "Melee hits slow enemies by 5% per level (Frost Herb)" },
+	"g_burn":             { "name": "Burn",               "type": "passive", "max_level": 8,  "prereq": "g_herb_elemental",  "desc": "Increases burn tick damage by 5% per level (Fire Herb)" },
+	"g_chain":            { "name": "Chain",              "type": "passive", "max_level": 8,  "prereq": "g_herb_elemental",  "desc": "Chains to 1 additional enemy per level (Elec Herb)" },
+	"g_toxic":            { "name": "Toxic",              "type": "passive", "max_level": 8,  "prereq": "g_herb_integration","desc": "Increases poison tick damage by 2% per level (Heal Herb)" },
+	"g_lifesteal":        { "name": "Lifesteal",          "type": "passive", "max_level": 8,  "prereq": "g_herb_integration","desc": "Increases melee lifesteal by 3% per level (Power Herb)" },
+	"g_phantom":          { "name": "Phantom",            "type": "passive", "max_level": 8,  "prereq": "g_herb_integration","desc": "Increases phantom strike chance by 2% per level (Agility Herb)" },
 }
 
 var hp = 100
@@ -1357,7 +1357,7 @@ func make_stun_indicator() -> Label:
 	label.text = "★★★"
 	label.position = Vector2(-16, -40)
 	label.z_index = 5
-	label.add_theme_font_size_override("font_size", 14)
+	label.add_theme_font_size_override("font_size", 16)
 	label.add_theme_color_override("font_color", Color(1.0, 1.0, 0.2))
 	return label
 
@@ -1389,7 +1389,7 @@ func spawn_float_text(text: String, pos: Vector2, color: Color = Color.WHITE) ->
 	label.text = text
 	label.position = pos + Vector2(-8, -24)
 	label.z_index = 10
-	label.add_theme_font_size_override("font_size", 14)
+	label.add_theme_font_size_override("font_size", 16)
 	label.add_theme_color_override("font_color", color)
 	get_tree().current_scene.add_child(label)
 	var tween = get_tree().create_tween()

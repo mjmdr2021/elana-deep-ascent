@@ -1,6 +1,16 @@
 extends Node
 
+const TS_UI = "res://assets/title_screen/"
+const BUTTON_FONT_SIZE = 40
+const BUTTON_TEXT_COLOR = Color(1.0, 0.941, 0.812)   # #fff0cf
+const BUTTON_SHADOW_COLOR = Color(0.169, 0.094, 0.047) # #2b180c
+const BUTTON_SIZE = Vector2(384, 68)
+const GLINT_FLOAT_AMPLITUDE = 8.0
+const GLINT_FLOAT_DURATION = 1.6
+
 var _settings_overlay: ColorRect
+var _menu_buttons: Array = []
+var _glint_float_node: Node2D
 
 func _ready():
 	HUD.set_hud_visible(false)
@@ -8,70 +18,192 @@ func _ready():
 	layer.layer = 0
 	add_child(layer)
 
-	var bg = ColorRect.new()
-	bg.color = Color(0.04, 0.04, 0.06)
-	bg.anchor_right = 1.0
-	bg.anchor_bottom = 1.0
-	layer.add_child(bg)
-
-	_build_title(bg)
+	var bg = _build_background(layer)
+	_build_logo(bg)
+	_build_chains(bg)
 	_build_buttons(bg)
 	_build_settings(layer)
 	_build_test_zone_button(bg)
 	_build_practice_room_button(bg)
+	_build_elana(layer)
+	_build_glint(layer)
+	_setup_menu_navigation()
 
-func _build_title(parent: Control) -> void:
-	var area = CenterContainer.new()
-	area.anchor_right = 1.0
-	area.anchor_top = 0.18
-	area.anchor_bottom = 0.42
-	parent.add_child(area)
+func _build_background(layer: CanvasLayer) -> Control:
+	var bg = TextureRect.new()
+	bg.texture = load(TS_UI + "title_background_the_drop.png")
+	bg.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	bg.position = Vector2.ZERO
+	bg.size = Vector2(1920, 1080)
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(bg)
+	return bg
 
-	var vbox = VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 10)
-	area.add_child(vbox)
+func _build_logo(parent: Control) -> void:
+	var logo = TextureRect.new()
+	logo.texture = load(TS_UI + "logo_gold.png")
+	logo.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	logo.position = Vector2(592, 52)
+	logo.size = Vector2(736, 252)
+	logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(logo)
 
-	var title = Label.new()
-	title.text = "ELANA: DEEP ASCENT"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 52)
-	title.add_theme_color_override("font_color", Color(0.92, 0.87, 0.72))
-	vbox.add_child(title)
+func _build_chains(parent: Control) -> void:
+	for x in [1488, 1788]:
+		var chain = TextureRect.new()
+		chain.texture = load(TS_UI + "chain_tile.png")
+		chain.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		chain.stretch_mode = TextureRect.STRETCH_TILE
+		chain.position = Vector2(x, 0)
+		chain.size = Vector2(8, 688)
+		chain.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		parent.add_child(chain)
 
-	var sub = Label.new()
-	sub.text = "a story of descent"
-	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sub.add_theme_font_size_override("font_size", 14)
-	sub.add_theme_color_override("font_color", Color(0.42, 0.42, 0.55))
-	vbox.add_child(sub)
+# Elana has no standalone "title screen" sprite — reuses the same 2-frame
+# idle_normal loop her own AnimatedSprite2D plays in-game (elana.tscn's
+# SpriteFrames: normal_idle-1/2.png, 2 frames, 1 FPS, looping) rather than
+# inventing new art.
+func _build_elana(parent: Node) -> void:
+	var frames = SpriteFrames.new()
+	frames.add_animation("idle")
+	frames.set_animation_loop("idle", true)
+	frames.set_animation_speed("idle", 1.0)
+	frames.add_frame("idle", load("res://elana_Sprites/normal_idle-1.png"))
+	frames.add_frame("idle", load("res://elana_Sprites/normal_idle-2.png"))
+
+	var sprite = AnimatedSprite2D.new()
+	sprite.sprite_frames = frames
+	sprite.animation = "idle"
+	sprite.centered = false
+	sprite.position = Vector2(696, 508)
+	sprite.scale = Vector2(4, 4)
+	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	parent.add_child(sprite)
+	sprite.play()
+
+# Glint has no idle animation of his own (just a single static texture), so
+# the "alive" look here is a code-driven float instead of a sprite animation.
+func _build_glint(parent: Node) -> void:
+	_glint_float_node = Node2D.new()
+	_glint_float_node.position = Vector2(800, 432)
+	parent.add_child(_glint_float_node)
+
+	var glow = Sprite2D.new()
+	glow.texture = load(TS_UI + "glint_glow.png")
+	glow.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	glow.centered = false
+	_glint_float_node.add_child(glow)
+
+	var glint_sprite = Sprite2D.new()
+	glint_sprite.texture = load("res://glint.png")
+	glint_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	glint_sprite.centered = false
+	glint_sprite.position = Vector2(16, 16) # (816,448) minus the Node2D's own (800,432)
+	glint_sprite.scale = Vector2(4, 4)
+	_glint_float_node.add_child(glint_sprite)
+
+	_start_glint_float()
+
+func _start_glint_float() -> void:
+	var base_y: float = _glint_float_node.position.y
+	var tween := create_tween()
+	tween.set_loops()
+	tween.set_trans(Tween.TRANS_SINE)
+	tween.set_ease(Tween.EASE_IN_OUT)
+	tween.tween_property(_glint_float_node, "position:y", base_y - GLINT_FLOAT_AMPLITUDE, GLINT_FLOAT_DURATION)
+	tween.tween_property(_glint_float_node, "position:y", base_y, GLINT_FLOAT_DURATION)
 
 func _build_buttons(parent: Control) -> void:
-	var area = CenterContainer.new()
-	area.anchor_right = 1.0
-	area.anchor_top = 0.45
-	area.anchor_bottom = 0.85
-	parent.add_child(area)
+	_menu_buttons.clear()
+	var has_save: bool = GameData.has_save_file()
 
-	var vbox = VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 14)
-	area.add_child(vbox)
+	var continue_btn := _make_texture_button("continue", "CONTINUE", Vector2(1448, 448), true)
+	continue_btn.disabled = not has_save
+	continue_btn.pressed.connect(_on_continue)
+	parent.add_child(continue_btn)
+	_menu_buttons.append(continue_btn)
 
-	if GameData.has_save_file():
-		var continue_btn = _make_button("Continue")
-		continue_btn.pressed.connect(_on_continue)
-		vbox.add_child(continue_btn)
+	var new_game_btn := _make_texture_button("new_game", "NEW GAME", Vector2(1448, 528))
+	new_game_btn.pressed.connect(_on_new_game)
+	parent.add_child(new_game_btn)
+	_menu_buttons.append(new_game_btn)
 
-	var new_game = _make_button("New Game")
-	new_game.pressed.connect(_on_new_game)
-	vbox.add_child(new_game)
+	var settings_btn := _make_texture_button("settings", "SETTINGS", Vector2(1448, 608))
+	settings_btn.pressed.connect(_on_settings)
+	parent.add_child(settings_btn)
+	_menu_buttons.append(settings_btn)
 
-	var settings = _make_button("Settings")
-	settings.pressed.connect(_on_settings)
-	vbox.add_child(settings)
+	var exit_btn := _make_texture_button("exit", "EXIT", Vector2(1448, 688))
+	exit_btn.pressed.connect(_on_exit)
+	parent.add_child(exit_btn)
+	_menu_buttons.append(exit_btn)
 
-	var exit = _make_button("Exit")
-	exit.pressed.connect(_on_exit)
-	vbox.add_child(exit)
+# TextureButton with normal/hover/pressed(/disabled) art plus a hand-built
+# label + drop shadow on top (the art has no text baked in) that nudges down
+# 4px while the button is held, per the art pack's own README spec.
+func _make_texture_button(name_prefix: String, text: String, pos: Vector2, has_disabled: bool = false) -> TextureButton:
+	var btn := TextureButton.new()
+	btn.texture_normal = load(TS_UI + name_prefix + "_normal.png")
+	btn.texture_hover = load(TS_UI + name_prefix + "_hover.png")
+	btn.texture_pressed = load(TS_UI + name_prefix + "_pressed.png")
+	btn.texture_focused = load(TS_UI + name_prefix + "_hover.png")
+	if has_disabled:
+		btn.texture_disabled = load(TS_UI + name_prefix + "_disabled.png")
+	btn.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	btn.position = pos
+	btn.size = BUTTON_SIZE
+	btn.focus_mode = Control.FOCUS_ALL
+	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+
+	# Label area: x 68 to 372, full button height, centered both ways.
+	var label_area := Control.new()
+	label_area.position = Vector2(68, 0)
+	label_area.size = Vector2(372 - 68, BUTTON_SIZE.y)
+	label_area.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	btn.add_child(label_area)
+
+	var shadow := Label.new()
+	shadow.text = text
+	shadow.set_anchors_preset(Control.PRESET_FULL_RECT)
+	shadow.offset_top += 4
+	shadow.offset_bottom += 4
+	shadow.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	shadow.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	shadow.add_theme_font_override("font", load(TS_UI + "cave_pixel.tres"))
+	shadow.add_theme_font_size_override("font_size", BUTTON_FONT_SIZE)
+	shadow.add_theme_color_override("font_color", BUTTON_SHADOW_COLOR)
+	shadow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label_area.add_child(shadow)
+
+	var label := Label.new()
+	label.text = text
+	label.set_anchors_preset(Control.PRESET_FULL_RECT)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.add_theme_font_override("font", load(TS_UI + "cave_pixel.tres"))
+	label.add_theme_font_size_override("font_size", BUTTON_FONT_SIZE)
+	label.add_theme_color_override("font_color", BUTTON_TEXT_COLOR)
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label_area.add_child(label)
+
+	btn.button_down.connect(func(): label_area.position.y = 4)
+	btn.button_up.connect(func(): label_area.position.y = 0)
+
+	return btn
+
+# Up/Down (keyboard or gamepad) cycles through the enabled buttons, skipping
+# Continue when there's no save to load — Godot's default Control focus
+# system handles the actual ui_up/ui_down input once focus_neighbor_* and
+# focus_mode are set, no custom input handling needed.
+func _setup_menu_navigation() -> void:
+	var focusable: Array = _menu_buttons.filter(func(b): return not b.disabled)
+	for i in focusable.size():
+		var prev = focusable[(i - 1 + focusable.size()) % focusable.size()]
+		var next = focusable[(i + 1) % focusable.size()]
+		focusable[i].focus_neighbor_top = focusable[i].get_path_to(prev)
+		focusable[i].focus_neighbor_bottom = focusable[i].get_path_to(next)
+	if focusable.size() > 0:
+		focusable[0].grab_focus()
 
 func _build_settings(layer: CanvasLayer) -> void:
 	_settings_overlay = ColorRect.new()
@@ -89,7 +221,7 @@ func _build_settings(layer: CanvasLayer) -> void:
 	title.anchor_left = 0.0
 	title.anchor_right = 1.0
 	title.offset_top = 24
-	title.add_theme_font_size_override("font_size", 22)
+	title.add_theme_font_size_override("font_size", 26)
 	title.add_theme_color_override("font_color", Color(0.92, 0.87, 0.72))
 	_settings_overlay.add_child(title)
 
@@ -144,7 +276,7 @@ func _build_settings(layer: CanvasLayer) -> void:
 	for placeholder in ["Master Volume — coming soon", "SFX Volume — coming soon", "Controls — coming soon"]:
 		var lbl = Label.new()
 		lbl.text = placeholder
-		lbl.add_theme_font_size_override("font_size", 12)
+		lbl.add_theme_font_size_override("font_size", 16)
 		lbl.add_theme_color_override("font_color", Color(0.38, 0.38, 0.5))
 		vbox.add_child(lbl)
 

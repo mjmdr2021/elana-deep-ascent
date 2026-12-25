@@ -21,6 +21,75 @@ func _ui_tex(path: String) -> Texture2D:
 		_ui_tex_cache[path] = load(UI + path)
 	return _ui_tex_cache[path]
 
+# Skill tree art pack — 9-slice frames/buttons, path icons, status badges.
+# See assets/skill_tree_assets/README.txt for the 9-slice margins (16px on
+# each side of a 48x48 texture for every file in these two folders).
+const SKILL_UI = "res://assets/skill_tree_assets/4x_ready_to_use/"
+const SKILL_UI_9SLICE_MARGIN = 16
+const NODE_BOX_SIZE = 64.0     # normal (stat/passive) skill-tree node footprint
+const ABILITY_BOX_SIZE = 80.0  # ability (★) node footprint — bigger, per the asset pack's own mockup sizing
+const SKILL_PATH_BRANCH_NAMES: Array[String] = ["root", "life", "agile", "elemental", "power"]
+# Same colors as the branch containers' own borders/title tabs (_setup_skill_tree).
+const SKILL_PATH_BRANCH_COLORS: Array[Color] = [
+	Color(0.75, 0.75, 0.6), Color(0.3, 0.75, 0.35), Color(0.3, 0.6, 0.85),
+	Color(0.65, 0.4, 0.85), Color(0.85, 0.35, 0.35),
+]
+# Connector-line colors — same per-branch colors, but root gets a distinct
+# brown "pipe" color instead of the pale gold used for its branch label text.
+const SKILL_PIPE_COLORS: Array[Color] = [
+	Color(0.8, 0.5, 0.15, 0.95), Color(0.35, 0.95, 0.4, 0.95), Color(0.35, 0.75, 1.0, 0.95),
+	Color(0.75, 0.45, 1.0, 0.95), Color(1.0, 0.4, 0.4, 0.95),
+]
+var _skill_tex_cache: Dictionary = {}
+
+func _skill_tex(path: String) -> Texture2D:
+	if not _skill_tex_cache.has(path):
+		_skill_tex_cache[path] = load(SKILL_UI + path)
+	return _skill_tex_cache[path]
+
+# Glint's own (much smaller, currently just one portrait) asset pack — a
+# separate top-level folder from Elana's skill_tree_assets, not a subfolder
+# of it.
+const GLINT_SKILL_UI = "res://assets/glint_skill_tree_assets/4x_ready_to_use/"
+var _glint_skill_tex_cache: Dictionary = {}
+
+func _glint_skill_tex(path: String) -> Texture2D:
+	if not _glint_skill_tex_cache.has(path):
+		_glint_skill_tex_cache[path] = load(GLINT_SKILL_UI + path)
+	return _glint_skill_tex_cache[path]
+
+# Resolves against whichever tree's own asset root (SKILL_UI or GLINT_SKILL_UI)
+# is passed in — both packs now mirror each other's folder structure, so
+# every skill-tree helper can share this instead of hardcoding one tree's root.
+func _tree_tex(root: String, path: String) -> Texture2D:
+	return _skill_tex(path) if root == SKILL_UI else _glint_skill_tex(path)
+
+func _make_9slice(path: String, root: String = SKILL_UI, margin: int = SKILL_UI_9SLICE_MARGIN) -> NinePatchRect:
+	var np := NinePatchRect.new()
+	np.texture = _tree_tex(root, path)
+	np.patch_margin_left = margin
+	np.patch_margin_top = margin
+	np.patch_margin_right = margin
+	np.patch_margin_bottom = margin
+	return np
+
+# Re-fits the SP badge's 9-slice to its label's current text — called once at
+# setup and again whenever the SP count text changes (digit count can grow,
+# e.g. "0 SP Available" -> "12 SP Available"). Anchored to the top-right
+# corner, so it grows leftward off a fixed right edge instead of resizing
+# in place.
+func _resize_sp_badge(sp_bg: NinePatchRect, sp_label: Label, right_margin: float = 10.0, top_margin: float = 8.0) -> void:
+	const PAD_X = 28.0
+	const PAD_Y = 12.0
+	const MIN_W = 150.0
+	var text_size: Vector2 = sp_label.get_minimum_size()
+	var w: float = max(text_size.x + PAD_X, MIN_W)
+	var h: float = max(text_size.y + PAD_Y, 32.0)
+	sp_bg.offset_top = top_margin
+	sp_bg.offset_bottom = top_margin + h
+	sp_bg.offset_right = -right_margin
+	sp_bg.offset_left = -right_margin - w
+
 # A Godot-native TextureButton (handles normal/hover/pressed on its own) with
 # a small key-letter graphic layered on top, mouse-transparent so clicks
 # still reach the button beneath it.
@@ -55,10 +124,12 @@ var _boss_hp_bg: ColorRect
 var _boss_hp_fill: ColorRect
 var _boss_hp_name_label: Label
 var _current_boss: Node = null
-var inventory_overlay: ColorRect
+var inventory_overlay: Control
+var _inventory_desc_label: Label
+var _inventory_last_hovered: int = -2
 var char_overlay: ColorRect
-var skill_overlay: ColorRect
-var glint_skill_overlay: ColorRect
+var skill_overlay: Control
+var glint_skill_overlay: Control
 var inventory_open = false
 var char_screen_open = false
 var skill_tree_open = false
@@ -140,15 +211,25 @@ var _options_panel: ColorRect
 var _options_settings_panel: ColorRect
 var _options_open: bool = false
 var _skill_sp_label: Label
-var _skill_sp_style: StyleBoxFlat
+var _skill_sp_bg: NinePatchRect
 var _skill_node_buttons: Dictionary = {}
+var _skill_node_frames: Dictionary = {}
+var _skill_node_icons: Dictionary = {}
+var _skill_node_rank_badges: Dictionary = {}
 var _skill_line_drawer = null
 var _skill_last_sp: int = -1
+var _skill_info: Dictionary = {}
+var _skill_selected_node: String = ""
 var _glint_sp_label: Label
-var _glint_sp_style: StyleBoxFlat
+var _glint_sp_bg: NinePatchRect
 var _glint_node_buttons: Dictionary = {}
+var _glint_node_frames: Dictionary = {}
+var _glint_node_icons: Dictionary = {}
+var _glint_node_rank_badges: Dictionary = {}
 var _glint_line_drawer = null
 var _glint_last_sp: int = -1
+var _glint_info: Dictionary = {}
+var _glint_selected_node: String = ""
 var _herb_indicator: Control
 var _herb_icon: TextureRect
 var _herb_bar_fill: TextureProgressBar
@@ -293,7 +374,7 @@ func _setup_debug_overlay() -> void:
 	_debug_overlay_label.offset_right = -8.0
 	_debug_overlay_label.offset_top = 8.0
 	_debug_overlay_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_debug_overlay_label.add_theme_font_size_override("font_size", 14)
+	_debug_overlay_label.add_theme_font_size_override("font_size", 16)
 	_debug_overlay_label.add_theme_color_override("font_color", Color(1, 1, 1, 0.85))
 	_debug_overlay_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(_debug_overlay_label)
@@ -327,7 +408,7 @@ func _setup_dev_log_overlay() -> void:
 	_dev_log_label.offset_right = 0.0
 	_dev_log_label.offset_top = 8.0
 	_dev_log_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_dev_log_label.add_theme_font_size_override("font_size", 13)
+	_dev_log_label.add_theme_font_size_override("font_size", 15)
 	_dev_log_label.add_theme_color_override("font_color", Color(0.3, 1.0, 0.4, 0.9))
 	_dev_log_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(_dev_log_label)
@@ -356,12 +437,12 @@ func _setup_dialogue_box() -> void:
 
 	_dialogue_speaker_label = Label.new()
 	_dialogue_speaker_label.position = Vector2(DIALOGUE_PADDING, DIALOGUE_PADDING * 0.5)
-	_dialogue_speaker_label.add_theme_font_size_override("font_size", 13)
+	_dialogue_speaker_label.add_theme_font_size_override("font_size", 15)
 	_dialogue_speaker_label.add_theme_color_override("font_color", Color(0.3, 0.25, 0.05))
 	_dialogue_box.add_child(_dialogue_speaker_label)
 
 	_dialogue_text_label = Label.new()
-	_dialogue_text_label.add_theme_font_size_override("font_size", 14)
+	_dialogue_text_label.add_theme_font_size_override("font_size", 16)
 	_dialogue_text_label.add_theme_color_override("font_color", Color.BLACK)
 	_dialogue_text_label.autowrap_mode = TextServer.AUTOWRAP_WORD
 	_dialogue_box.add_child(_dialogue_text_label)
@@ -494,7 +575,7 @@ func _setup_prompt_box() -> void:
 
 	_prompt_label = Label.new()
 	_prompt_label.position = Vector2(DIALOGUE_PADDING, DIALOGUE_PADDING * 0.5)
-	_prompt_label.add_theme_font_size_override("font_size", 14)
+	_prompt_label.add_theme_font_size_override("font_size", 16)
 	_prompt_label.add_theme_color_override("font_color", Color.BLACK)
 	_prompt_box.add_child(_prompt_label)
 
@@ -635,7 +716,7 @@ func _make_toggle_button(text: String, pos: Vector2, callback: Callable) -> Butt
 	btn.text = text
 	btn.position = pos
 	btn.size = Vector2(110, 20)
-	btn.add_theme_font_size_override("font_size", 10)
+	btn.add_theme_font_size_override("font_size", 12)
 	btn.focus_mode = Control.FOCUS_NONE
 	btn.pressed.connect(callback)
 	return btn
@@ -700,7 +781,7 @@ func _make_cooldown_box(offset_left: float, prefix: String) -> Dictionary:
 	label.set_anchors_preset(Control.PRESET_FULL_RECT)
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	label.add_theme_font_size_override("font_size", 13)
+	label.add_theme_font_size_override("font_size", 15)
 	label.add_theme_color_override("font_color", Color(0.9, 0.9, 0.9))
 	label.add_theme_color_override("font_outline_color", Color.BLACK)
 	label.add_theme_constant_override("outline_size", 3)
@@ -1023,7 +1104,7 @@ func _show_item_tooltip(item_id: String) -> void:
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD
-	label.add_theme_font_size_override("font_size", 12)
+	label.add_theme_font_size_override("font_size", 14)
 	label.add_theme_color_override("font_color", Color.BLACK)
 	var full_text: String = CONSUME_TOOLTIP_TEXT[item_id]
 	label.text = full_text
@@ -1122,7 +1203,7 @@ func _setup_bottom_hud():
 	_minimap_label.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_minimap_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_minimap_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_minimap_label.add_theme_font_size_override("font_size", 11)
+	_minimap_label.add_theme_font_size_override("font_size", 13)
 	_minimap_label.add_theme_color_override("font_color", Color(0.3, 0.3, 0.4))
 	minimap.add_child(_minimap_label)
 
@@ -1191,7 +1272,7 @@ func _setup_bottom_hud():
 	_depth_label.offset_top = -22
 	_depth_label.offset_bottom = -4
 	_depth_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_depth_label.add_theme_font_size_override("font_size", 12)
+	_depth_label.add_theme_font_size_override("font_size", 14)
 	_depth_label.add_theme_color_override("font_color", Color(0.75, 0.85, 0.95))
 	minimap.add_child(_depth_label)
 
@@ -1242,7 +1323,7 @@ func _setup_bottom_hud():
 		lbl.position = Vector2(140, entry[2])
 		lbl.size = Vector2(28, 20)
 		lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		lbl.add_theme_font_size_override("font_size", 11)
+		lbl.add_theme_font_size_override("font_size", 13)
 		lbl.add_theme_color_override("font_color", Color(0.35, 0.35, 0.4))
 		stack_box_bg.add_child(lbl)
 		_stack_labels[entry[0]] = {"icon": icon, "label": lbl}
@@ -1260,7 +1341,7 @@ func _setup_bottom_hud():
 	_sp_badge.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_sp_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_sp_badge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_sp_badge.add_theme_font_size_override("font_size", 10)
+	_sp_badge.add_theme_font_size_override("font_size", 12)
 	_sp_badge.add_theme_color_override("font_color", Color(0.95, 0.85, 0.3))
 	_sp_badge_bg.add_child(_sp_badge)
 
@@ -1358,7 +1439,7 @@ func _setup_bottom_hud():
 	_hp_text.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_hp_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_hp_text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_hp_text.add_theme_font_size_override("font_size", 10)
+	_hp_text.add_theme_font_size_override("font_size", 12)
 	_hp_text.add_theme_color_override("font_color", Color.WHITE)
 	_hp_text.add_theme_color_override("font_outline_color", Color.BLACK)
 	_hp_text.add_theme_constant_override("outline_size", 2)
@@ -1410,7 +1491,7 @@ func _setup_bottom_hud():
 	_level_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_level_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_level_label.offset_right = -8
-	_level_label.add_theme_font_size_override("font_size", 13)
+	_level_label.add_theme_font_size_override("font_size", 15)
 	_level_label.add_theme_color_override("font_color", Color(0.95, 0.9, 1.0))
 	level_tag_bg.add_child(_level_label)
 
@@ -1507,7 +1588,7 @@ func _setup_boss_hp_bar() -> void:
 	_boss_hp_name_label.offset_top = -20
 	_boss_hp_name_label.offset_bottom = -2
 	_boss_hp_name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_boss_hp_name_label.add_theme_font_size_override("font_size", 14)
+	_boss_hp_name_label.add_theme_font_size_override("font_size", 16)
 	_boss_hp_name_label.add_theme_color_override("font_color", Color(0.9, 0.85, 0.7))
 	_boss_hp_root.add_child(_boss_hp_name_label)
 
@@ -1645,7 +1726,7 @@ func _make_indicator_label(parent: Control, top: int) -> Label:
 	lbl.offset_top = top
 	lbl.offset_bottom = top + 16
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lbl.add_theme_font_size_override("font_size", 9)
+	lbl.add_theme_font_size_override("font_size", 11)
 	lbl.add_theme_color_override("font_color", Color(0.75, 0.75, 0.8))
 	parent.add_child(lbl)
 	return lbl
@@ -1655,44 +1736,96 @@ func _select_slot(idx: int):
 	selected_slot = idx
 	quickslot_slot_nodes[selected_slot].set_selected(true)
 
+const INVENTORY_UI = "res://assets/inventory_roll_assets/"
+
 func _setup_inventory():
 	var layer = CanvasLayer.new()
 	layer.layer = 20
 	add_child(layer)
 	_gameplay_layers.append(layer)
-	inventory_overlay = ColorRect.new()
-	inventory_overlay.color = Color(0.08, 0.08, 0.1, 0.88)
-	inventory_overlay.anchor_left = 0.05
-	inventory_overlay.anchor_right = 0.95
-	inventory_overlay.anchor_top = 0.05
-	inventory_overlay.anchor_bottom = 1.0
-	inventory_overlay.offset_bottom = -184
+
+	# Pre-composited background (sheet + pocket grid + description patch +
+	# scroll caps + ties, all baked into one texture) — the art pack's own
+	# "easy way", instead of placing each part separately. Native size
+	# matches the window exactly (440x624, positions.txt), no stretch needed.
+	inventory_overlay = TextureRect.new()
+	inventory_overlay.texture = load(INVENTORY_UI + "window/inventory_roll_empty.png")
+	inventory_overlay.anchor_left = 0.5
+	inventory_overlay.anchor_right = 0.5
+	inventory_overlay.anchor_top = 0.5
+	inventory_overlay.anchor_bottom = 0.5
+	inventory_overlay.offset_left = -220.0
+	inventory_overlay.offset_right = 220.0
+	inventory_overlay.offset_top = -312.0
+	inventory_overlay.offset_bottom = 312.0
 	inventory_overlay.visible = false
 	layer.add_child(inventory_overlay)
 
-	var margin = MarginContainer.new()
-	margin.anchor_right = 1.0
-	margin.anchor_bottom = 1.0
-	margin.add_theme_constant_override("margin_left", 24)
-	margin.add_theme_constant_override("margin_top", 24)
-	inventory_overlay.add_child(margin)
+	# Title text, centered on the title_tag plate baked into the background
+	# (positions.txt: "title text x=128 y=32 184x56, centered on the tag").
+	var title = Label.new()
+	title.text = "INVENTORY"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	title.add_theme_font_override("font", preload("res://assets/fonts/miner_label.tres"))
+	title.add_theme_font_size_override("font_size", 34)
+	title.add_theme_color_override("font_color", Color(0.92, 0.87, 0.72))
+	title.position = Vector2(128, 32)
+	title.size = Vector2(184, 56)
+	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	inventory_overlay.add_child(title)
 
-	var hbox = HBoxContainer.new()
-	margin.add_child(hbox)
-
+	# 25-slot grid, positioned exactly over the pocket grid lines already
+	# baked into the background (positions.txt: "first slot x=72 y=96 56x56,
+	# 4px gap, 5 columns, 5 rows").
 	var grid = GridContainer.new()
 	grid.columns = 5
-	grid.add_theme_constant_override("h_separation", 6)
-	grid.add_theme_constant_override("v_separation", 6)
-	hbox.add_child(grid)
+	grid.position = Vector2(72, 96)
+	grid.add_theme_constant_override("h_separation", 4)
+	grid.add_theme_constant_override("v_separation", 4)
+	inventory_overlay.add_child(grid)
 
 	for i in 25:
 		var slot = ItemSlot.new()
 		slot.slot_index = i
 		slot.slot_type = ItemSlot.SlotType.INVENTORY
-		slot.custom_minimum_size = Vector2(52, 52)
+		slot.custom_minimum_size = Vector2(56, 56)
 		grid.add_child(slot)
 		inventory_slot_nodes.append(slot)
+
+	# Description text — whichever slot is currently hovered, refreshed
+	# live from _process() (positions.txt: "description text x=80 y=436 280x96").
+	_inventory_desc_label = Label.new()
+	_inventory_desc_label.position = Vector2(80, 436)
+	_inventory_desc_label.size = Vector2(280, 96)
+	_inventory_desc_label.autowrap_mode = TextServer.AUTOWRAP_WORD
+	_inventory_desc_label.add_theme_font_size_override("font_size", 13)
+	_inventory_desc_label.add_theme_color_override("font_color", Color(0.85, 0.8, 0.7))
+	_inventory_desc_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	inventory_overlay.add_child(_inventory_desc_label)
+
+	# Close button — hand-built like the skill tree's invest button, texture
+	# swapped by hand between the pack's normal/hover/pressed states
+	# (positions.txt: "close button 48x48, suggested x=392 y=0").
+	var close_btn = Button.new()
+	close_btn.flat = true
+	close_btn.focus_mode = Control.FOCUS_NONE
+	close_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	close_btn.position = Vector2(392, 0)
+	close_btn.size = Vector2(48, 48)
+
+	var close_bg = TextureRect.new()
+	close_bg.texture = load(INVENTORY_UI + "buttons/close_normal.png")
+	close_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	close_bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	close_btn.add_child(close_bg)
+
+	close_btn.button_down.connect(func(): close_bg.texture = load(INVENTORY_UI + "buttons/close_pressed.png"))
+	close_btn.button_up.connect(func(): close_bg.texture = load(INVENTORY_UI + "buttons/close_hover.png"))
+	close_btn.mouse_entered.connect(func(): close_bg.texture = load(INVENTORY_UI + "buttons/close_hover.png"))
+	close_btn.mouse_exited.connect(func(): close_bg.texture = load(INVENTORY_UI + "buttons/close_normal.png"))
+	close_btn.pressed.connect(_toggle_inventory)
+	inventory_overlay.add_child(close_btn)
 
 func refresh_slots() -> void:
 	for slot in inventory_slot_nodes:
@@ -1728,7 +1861,7 @@ func _setup_character_screen():
 	var title = Label.new()
 	title.text = "CHARACTER"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 22)
+	title.add_theme_font_size_override("font_size", 24)
 	title.add_theme_color_override("font_color", Color(0.92, 0.87, 0.72))
 	vbox.add_child(title)
 
@@ -1739,7 +1872,7 @@ func _setup_character_screen():
 
 	var section = Label.new()
 	section.text = "STATS"
-	section.add_theme_font_size_override("font_size", 13)
+	section.add_theme_font_size_override("font_size", 15)
 	section.add_theme_color_override("font_color", Color(0.55, 0.55, 0.72))
 	vbox.add_child(section)
 
@@ -1758,13 +1891,13 @@ func _char_row(parent: VBoxContainer, label_text: String) -> Label:
 	lbl.text = label_text
 	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	lbl.add_theme_color_override("font_color", Color(0.72, 0.72, 0.85))
-	lbl.add_theme_font_size_override("font_size", 14)
+	lbl.add_theme_font_size_override("font_size", 16)
 	row.add_child(lbl)
 	var val = Label.new()
 	val.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	val.custom_minimum_size = Vector2(110, 0)
 	val.add_theme_color_override("font_color", Color.WHITE)
-	val.add_theme_font_size_override("font_size", 14)
+	val.add_theme_font_size_override("font_size", 16)
 	row.add_child(val)
 	return val
 
@@ -1853,97 +1986,419 @@ func _build_tree_overlay(cfg: Dictionary) -> Dictionary:
 	add_child(layer)
 	_gameplay_layers.append(layer)
 
-	var overlay = ColorRect.new()
-	overlay.color = cfg["bg_color"]
-	overlay.anchor_left = 0.03
-	overlay.anchor_right = 0.97
+	# Which tree's own asset pack to pull every texture from — both packs
+	# mirror each other's folder structure, so the same build code works for
+	# either, it's only the root that differs.
+	var asset_root: String = cfg.get("asset_root", SKILL_UI)
+
+	# Window width hugs the actual tree content instead of a fixed percentage
+	# of the screen (which left huge empty gaps on both sides for narrower
+	# trees) — centered, with WINDOW_PAD of breathing room on each side so
+	# the containers aren't flush against the window's own edge.
+	const WINDOW_PAD = 60.0
+	const TOP_CHROME = 45.0    # room reserved at the top before the tree content starts
+	# Same gap as between the branch containers themselves (PATH_GAP - LEFT_PAD
+	# - SIDE_PAD = 75 - 36 - 20 = 19, in _setup_skill_tree) so the vertical
+	# spacing above the info panel reads consistently with the horizontal one.
+	const CONTAINER_GAP = 19.0
+	const INFO_PANEL_HEIGHT = 140.0
+	const BOTTOM_PAD = 25.0    # breathing room below the info panel, inside the window
+	var overlay_width: float = cfg["content_size"].x + WINDOW_PAD * 2.0
+	# Height hugs the actual content height too (title/hint + tree content +
+	# a deliberate small gap + info panel + bottom padding) — stacked exactly,
+	# not left to an accidental byproduct of the anchor math.
+	var overlay_height: float = TOP_CHROME + cfg["content_size"].y + CONTAINER_GAP + INFO_PANEL_HEIGHT + BOTTOM_PAD
+	var overlay: Control = _make_9slice("containers_9slice/tree_container.png", asset_root, 64)
+	overlay.anchor_left = 0.5
+	overlay.anchor_right = 0.5
+	overlay.offset_left = -overlay_width / 2.0
+	overlay.offset_right = overlay_width / 2.0
 	overlay.anchor_top = 0.04
-	overlay.anchor_bottom = 1.0
-	overlay.offset_bottom = -184
+	overlay.anchor_bottom = 0.04
+	# Per-tree vertical nudge for the whole window — 0 unless a cfg explicitly
+	# asks for it (only Glint's does), so this never shifts Elana's window.
+	var window_y_offset: float = cfg.get("window_y_offset", 0.0)
+	overlay.offset_top = window_y_offset
+	overlay.offset_bottom = overlay_height + window_y_offset
 	overlay.visible = false
 	layer.add_child(overlay)
 
+	# Title text sits inside a wood 9-slice frame, sized to fit whatever the
+	# title string measures out to (no fixed box — grows/shrinks with the text).
+	const TITLE_PAD_X = 90.0
+	const TITLE_PAD_Y = 26.0
 	var title = Label.new()
 	title.text = cfg["title"]
-	title.position = Vector2(16, 8)
-	title.add_theme_font_size_override("font_size", 15)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	title.add_theme_font_override("font", preload("res://assets/fonts/miner_label.tres"))
+	title.add_theme_font_size_override("font_size", 24)
 	title.add_theme_color_override("font_color", cfg["accent_color"])
-	overlay.add_child(title)
+	title.set_anchors_preset(Control.PRESET_FULL_RECT)
 
-	var sp_style = StyleBoxFlat.new()
-	sp_style.bg_color = Color(0.12, 0.1, 0.03, 0.9)
-	sp_style.set_border_width_all(2)
-	sp_style.border_color = Color(0.32, 0.32, 0.44)
-	sp_style.set_corner_radius_all(4)
+	var title_text_size: Vector2 = title.get_minimum_size()
+	var title_size := Vector2(max(title_text_size.x + TITLE_PAD_X, 64.0), max(title_text_size.y + TITLE_PAD_Y, 32.0))
+	var title_bg := _make_9slice("buttons/9slice/wood_normal.png", asset_root)
+	title_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if cfg.get("title_straddle_top", false):
+		# Sits ON the window's top border (vertically centered on it), same
+		# idea as the branch title tabs straddling their container's top edge.
+		title_bg.position = Vector2(16 + 50.0, -title_size.y / 2.0 + 22.0)
+	else:
+		title_bg.position = Vector2(16, 8)
+	title_bg.size = title_size
+	title_bg.add_child(title)
+	overlay.add_child(title_bg)
 
-	var sp_panel = Panel.new()
-	sp_panel.add_theme_stylebox_override("panel", sp_style)
-	sp_panel.anchor_left = 1.0
-	sp_panel.anchor_right = 1.0
-	sp_panel.offset_left = -200
-	sp_panel.offset_right = -10
-	sp_panel.offset_top = 4
-	sp_panel.offset_bottom = 36
-	overlay.add_child(sp_panel)
-
+	# SP badge — anchored to the top-right corner, sized to hug the text (same
+	# auto-fit idea as the title frame, just growing leftward instead of
+	# rightward since it's pinned by its right edge).
 	var sp_label = Label.new()
 	sp_label.text = "0 SP Available"
-	sp_label.set_anchors_preset(Control.PRESET_FULL_RECT)
 	sp_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sp_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	sp_label.add_theme_font_size_override("font_size", 20)
+	sp_label.add_theme_font_size_override("font_size", 22)
 	sp_label.add_theme_color_override("font_color", Color(1.0, 0.92, 0.25))
-	sp_panel.add_child(sp_label)
+	sp_label.set_anchors_preset(Control.PRESET_FULL_RECT)
 
-	var hint = Label.new()
-	hint.text = "Click a node to invest 1 SP  ·  Scroll to pan"
-	hint.position = Vector2(16, 28)
-	hint.add_theme_font_size_override("font_size", 11)
-	hint.add_theme_color_override("font_color", cfg["hint_color"])
-	overlay.add_child(hint)
+	var sp_bg := _make_9slice("containers_9slice/panel/sp_badge.png", asset_root)
+	sp_bg.anchor_left = 1.0
+	sp_bg.anchor_right = 1.0
+	sp_bg.add_child(sp_label)
+	overlay.add_child(sp_bg)
+	_resize_sp_badge(sp_bg, sp_label, cfg.get("sp_right_margin", 10.0), cfg.get("sp_top_margin", 8.0))
 
+	# Bottom info panel — shows whatever node is currently selected (click a
+	# node to select, doesn't spend SP by itself anymore) and an explicit
+	# Invest button to actually spend on it. Plain Label/Panel for now, no
+	# sprite art yet (explicit: "dont use the sprites i added okay").
 	var scroll = ScrollContainer.new()
 	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
-	scroll.offset_top = 50
+	scroll.offset_top = TOP_CHROME
+	scroll.offset_bottom = -(CONTAINER_GAP + INFO_PANEL_HEIGHT + BOTTOM_PAD)
+	# Overlay width is content width + WINDOW_PAD on each side (see above),
+	# so centering the content just means insetting by that same pad.
+	scroll.offset_left = WINDOW_PAD
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	overlay.add_child(scroll)
+
+	var info_panel := _make_9slice("containers_9slice/panel/stone_light.png", asset_root)
+	info_panel.anchor_top = 1.0
+	info_panel.anchor_bottom = 1.0
+	if cfg.has("container_span"):
+		# Flush to the combined width of the 4 branch containers above it
+		# (left edge at WINDOW_PAD, same as where they start) instead of
+		# spanning the overlay's own width, which doesn't line up with them.
+		info_panel.anchor_left = 0.0
+		info_panel.anchor_right = 0.0
+		info_panel.offset_left = WINDOW_PAD
+		info_panel.offset_right = WINDOW_PAD + cfg["container_span"]
+	else:
+		info_panel.anchor_left = 0.0
+		info_panel.anchor_right = 1.0
+		info_panel.offset_left = 10
+		info_panel.offset_right = -10
+	info_panel.offset_top = -(BOTTOM_PAD + INFO_PANEL_HEIGHT) - 22.0
+	info_panel.offset_bottom = -BOTTOM_PAD - 22.0
+	overlay.add_child(info_panel)
+
+	# Sized so top/bottom margins from info_panel's own edges match exactly:
+	# (INFO_PANEL_HEIGHT - INFO_ICON_SIZE) / 2 = (140 - 112) / 2 = 14, same as
+	# the top margin already in use.
+	const INFO_ICON_MARGIN_OUTER = 14.0
+	const INFO_ICON_SIZE = 112.0
+	var info_icon_frame := _make_9slice("containers_9slice/panel/inset.png", asset_root)
+	info_icon_frame.position = Vector2(INFO_ICON_MARGIN_OUTER, INFO_ICON_MARGIN_OUTER)
+	info_icon_frame.size = Vector2(INFO_ICON_SIZE, INFO_ICON_SIZE)
+	info_panel.add_child(info_icon_frame)
+
+	# Selected node's own icon, centered in the inset frame (48x48, per the
+	# asset pack's own "icon centred inside the frame" sizing convention).
+	const INFO_SEL_ICON_SIZE = 48.0
+	var info_icon = TextureRect.new()
+	info_icon.position = Vector2(INFO_ICON_MARGIN_OUTER, INFO_ICON_MARGIN_OUTER) + Vector2(1, 1) * (INFO_ICON_SIZE - INFO_SEL_ICON_SIZE) / 2.0
+	info_icon.size = Vector2(INFO_SEL_ICON_SIZE, INFO_SEL_ICON_SIZE)
+	info_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	info_icon.visible = false
+	info_panel.add_child(info_icon)
+
+	# One shared size for every label in this panel (name included) — the
+	# name is told apart by color (gold), not by being a different size.
+	const INFO_FONT_SIZE = 20
+	const INFO_TEXT_COL_X = 134.0
+	const INFO_VALUE_COL_X = 600.0
+
+	var info_rank_label = Label.new()
+	info_rank_label.position = Vector2(INFO_ICON_MARGIN_OUTER, 98)
+	info_rank_label.size = Vector2(INFO_ICON_SIZE, 20)
+	info_rank_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	info_rank_label.add_theme_font_size_override("font_size", INFO_FONT_SIZE)
+	info_rank_label.add_theme_color_override("font_color", Color(0.75, 0.75, 0.75))
+	info_panel.add_child(info_rank_label)
+
+	var info_name_label = Label.new()
+	info_name_label.position = Vector2(INFO_TEXT_COL_X, 10)
+	info_name_label.add_theme_font_size_override("font_size", INFO_FONT_SIZE)
+	info_name_label.add_theme_color_override("font_color", Color(1.0, 0.92, 0.25))
+	info_panel.add_child(info_name_label)
+
+	# Thin rule under the name that starts solid and breaks up into fading
+	# dots toward the right.
+	var info_name_divider := preload("res://fading_dots_line.gd").new()
+	info_name_divider.position = Vector2(INFO_TEXT_COL_X, 28)
+	info_name_divider.size = Vector2(INFO_VALUE_COL_X - INFO_TEXT_COL_X - 16, 8)
+	info_name_divider.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	info_panel.add_child(info_name_divider)
+
+	var info_branch_label = Label.new()
+	info_branch_label.position = Vector2(INFO_TEXT_COL_X, 38)
+	info_branch_label.add_theme_font_size_override("font_size", INFO_FONT_SIZE)
+	info_panel.add_child(info_branch_label)
+
+	var info_desc_label = Label.new()
+	info_desc_label.position = Vector2(INFO_TEXT_COL_X, 60)
+	info_desc_label.size = Vector2(INFO_VALUE_COL_X - INFO_TEXT_COL_X - 16, 60)
+	info_desc_label.autowrap_mode = TextServer.AUTOWRAP_WORD
+	info_desc_label.add_theme_font_size_override("font_size", INFO_FONT_SIZE)
+	info_desc_label.add_theme_color_override("font_color", Color(0.85, 0.85, 0.85))
+	info_panel.add_child(info_desc_label)
+
+	# Right-hand column — current/next rank value and (if relevant) what's
+	# still needed, stacked to the right of the name/branch/description text.
+	var info_current_label = Label.new()
+	info_current_label.position = Vector2(INFO_VALUE_COL_X, 36)
+	info_current_label.add_theme_font_size_override("font_size", INFO_FONT_SIZE)
+	info_current_label.add_theme_color_override("font_color", Color(0.85, 0.85, 0.85))
+	info_panel.add_child(info_current_label)
+
+	var info_next_label = Label.new()
+	info_next_label.position = Vector2(INFO_VALUE_COL_X, 62)
+	info_next_label.add_theme_font_size_override("font_size", INFO_FONT_SIZE)
+	info_next_label.add_theme_color_override("font_color", Color(0.85, 0.85, 0.85))
+	info_panel.add_child(info_next_label)
+
+	var info_needs_label = Label.new()
+	info_needs_label.position = Vector2(INFO_VALUE_COL_X, 88)
+	info_needs_label.add_theme_font_size_override("font_size", INFO_FONT_SIZE)
+	info_needs_label.add_theme_color_override("font_color", Color(0.65, 0.65, 0.65))
+	info_panel.add_child(info_needs_label)
+
+	# Wood 9-slice button instead of the flat StyleBoxFlat one — a plain flat
+	# Button (for click/disabled handling) with a NinePatchRect backing whose
+	# texture gets swapped by hand between the pack's normal/hover/pressed/
+	# disabled states, same pattern as the skill node frames.
+	var invest_button := Button.new()
+	invest_button.flat = true
+	invest_button.focus_mode = Control.FOCUS_NONE
+	invest_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	invest_button.anchor_left = 1.0
+	invest_button.anchor_right = 1.0
+	invest_button.anchor_top = 0.5
+	invest_button.anchor_bottom = 0.5
+	invest_button.offset_left = -160
+	invest_button.offset_right = -20
+	invest_button.offset_top = -30
+	invest_button.offset_bottom = 30
+	invest_button.disabled = true
+
+	var invest_bg := _make_9slice("buttons/9slice/wood_disabled.png", asset_root)
+	invest_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	invest_bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	invest_button.add_child(invest_bg)
+
+	var invest_label := Label.new()
+	invest_label.text = "INVEST\n1 SP"
+	invest_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	invest_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	invest_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	invest_label.add_theme_color_override("font_color", Color(0.92, 0.87, 0.72))
+	invest_label.add_theme_font_size_override("font_size", 20)
+	invest_label.set_anchors_preset(Control.PRESET_FULL_RECT)
+	invest_button.add_child(invest_label)
+
+	invest_button.button_down.connect(func():
+		if not invest_button.disabled:
+			invest_bg.texture = _tree_tex(asset_root, "buttons/9slice/wood_pressed.png"))
+	invest_button.button_up.connect(func():
+		if not invest_button.disabled:
+			invest_bg.texture = _tree_tex(asset_root, "buttons/9slice/wood_hover.png"))
+	invest_button.mouse_entered.connect(func():
+		if not invest_button.disabled:
+			invest_bg.texture = _tree_tex(asset_root, "buttons/9slice/wood_hover.png"))
+	invest_button.mouse_exited.connect(func():
+		if not invest_button.disabled:
+			invest_bg.texture = _tree_tex(asset_root, "buttons/9slice/wood_normal.png"))
+	info_panel.add_child(invest_button)
+
+	# Border "ring" shown over whichever node is currently selected — one
+	# shared Control repositioned on click rather than a per-button style
+	# override, simplest way to show selection without touching each node's
+	# own look.
+	var selection_ring_style = StyleBoxFlat.new()
+	selection_ring_style.bg_color = Color(0, 0, 0, 0)
+	selection_ring_style.set_border_width_all(3)
+	selection_ring_style.border_color = Color(1.0, 0.95, 0.3)
+	selection_ring_style.set_corner_radius_all(4)
+	var selection_ring = Panel.new()
+	selection_ring.add_theme_stylebox_override("panel", selection_ring_style)
+	selection_ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	selection_ring.visible = false
 
 	var content = Control.new()
 	content.custom_minimum_size = cfg["content_size"]
 	scroll.add_child(content)
 
+	# Per-path bordered container — drawn first so everything else (lines,
+	# labels, nodes) layers on top of its body. The title tab is deferred
+	# until after the line drawer below, so the connector lines pass BEHIND
+	# each tab instead of drawing over it. Optional: only Elana's tree
+	# currently sets this.
+	var deferred_tabs: Array = []
+	for pc in cfg.get("path_containers", []):
+		var rect: Rect2 = pc["rect"]
+		var box := _make_9slice(pc["texture"], asset_root)
+		box.position = rect.position
+		box.size = rect.size
+		box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		content.add_child(box)
+		deferred_tabs.append(pc)
+
 	var drawer = preload("res://skill_line_drawer.gd").new()
 	drawer.set_anchors_preset(Control.PRESET_FULL_RECT)
 	drawer.node_positions = cfg["positions"]
 	drawer.connections = cfg["connections"]
+	drawer.node_colors = cfg.get("node_colors", {})
 	content.add_child(drawer)
+
+	# Branch title tab — its own 9-slice badge (not just plain text), auto-fit
+	# to the label like the main window title, sitting flush on the
+	# container's top edge, centered, overlapping its header stripe and
+	# (now, by draw order) the connector lines passing beneath it.
+	for pc in deferred_tabs:
+		var rect: Rect2 = pc["rect"]
+		# Miner-label font renders noticeably bigger per character than the
+		# body font it replaced here, so this needs more room than the old
+		# tight padding gave it.
+		const TAB_PAD_X = 50.0
+		const TAB_PAD_Y = 22.0
+		var tab_font: Font = preload("res://assets/fonts/miner_label.tres")
+		var tab_label = Label.new()
+		tab_label.text = pc["label"]
+		tab_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		tab_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		tab_label.add_theme_font_override("font", tab_font)
+		var tab_font_size: int = 36
+		tab_label.add_theme_color_override("font_color", Color.WHITE)
+		tab_label.set_anchors_preset(Control.PRESET_FULL_RECT)
+
+		# Measured straight off the font resource (not Label.get_minimum_size,
+		# which can under-measure a just-overridden font on a Control that
+		# isn't in the tree yet) — long branch names (e.g. "WEAPON
+		# ENHANCEMENT") can need more width than their own container has, so
+		# shrink just that label's font instead of letting the tab spill out
+		# past the container's edges.
+		var max_tab_w: float = rect.size.x - 8.0
+		var tab_text_w: float = tab_font.get_string_size(pc["label"], HORIZONTAL_ALIGNMENT_LEFT, -1, tab_font_size).x
+		if tab_text_w + TAB_PAD_X > max_tab_w:
+			var scale: float = (max_tab_w - TAB_PAD_X) / tab_text_w
+			tab_font_size = max(14, int(tab_font_size * scale))
+			tab_text_w = tab_font.get_string_size(pc["label"], HORIZONTAL_ALIGNMENT_LEFT, -1, tab_font_size).x
+		tab_label.add_theme_font_size_override("font_size", tab_font_size)
+		var tab_text_size := Vector2(tab_text_w, tab_font.get_height(tab_font_size))
+
+		var tab_w: float = max(tab_text_size.x + TAB_PAD_X, 70.0)
+		var tab_h: float = max(tab_text_size.y + TAB_PAD_Y, 20.0)
+		var tab_bg := _make_9slice(pc["title_texture"], asset_root)
+		tab_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		tab_bg.position = Vector2(rect.position.x + (rect.size.x - tab_w) / 2.0, rect.position.y - 25.0)
+		tab_bg.size = Vector2(tab_w, tab_h)
+		tab_bg.add_child(tab_label)
+		content.add_child(tab_bg)
 
 	for sl in cfg["section_labels"]:
 		var lbl := Label.new()
 		lbl.text = sl[0]
 		lbl.position = Vector2(int(sl[1]), 75)
-		lbl.add_theme_font_size_override("font_size", 11)
+		lbl.add_theme_font_size_override("font_size", 17)
 		lbl.add_theme_color_override("font_color", cfg["section_label_color"])
 		content.add_child(lbl)
 
 	var buttons: Dictionary = {}
+	var frames: Dictionary = {}
+	var icons: Dictionary = {}
+	var rank_badges: Dictionary = {}
+	var ability_nodes: Dictionary = cfg.get("ability_nodes", {})
+	var icon_paths: Dictionary = cfg.get("icon_paths", {})
+	var rankable_nodes: Dictionary = cfg.get("rankable_nodes", {})
 	var on_pressed: Callable = cfg["on_node_pressed"]
 	for node_id in cfg["positions"].keys():
 		var pos_arr: Array = cfg["positions"][node_id]
+		var is_ability: bool = ability_nodes.has(node_id)
+		var box_size: float = ABILITY_BOX_SIZE if is_ability else NODE_BOX_SIZE
+		# Centered growth — an ability node is bigger than a normal one, but
+		# both still share the same grid-slot center so rows/columns line up.
+		var grow: float = (box_size - NODE_BOX_SIZE) / 2.0
 		var btn := Button.new()
-		btn.position = Vector2(pos_arr[0], pos_arr[1])
-		btn.size = Vector2(64, 64)
+		btn.position = Vector2(pos_arr[0] - grow, pos_arr[1] - grow)
+		btn.size = Vector2(box_size, box_size)
+		btn.flat = true
 		btn.focus_mode = Control.FOCUS_NONE
 		btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		btn.add_theme_font_size_override("font_size", 10)
 		btn.pressed.connect(on_pressed.bind(node_id))
 		content.add_child(btn)
 		buttons[node_id] = btn
+		drawer.node_sizes[node_id] = box_size
 
-	return {"overlay": overlay, "sp_label": sp_label, "sp_style": sp_style, "buttons": buttons, "drawer": drawer}
+		if cfg.get("use_frames", false):
+			var frame := _make_9slice("containers_9slice/%s/locked.png" % ("ability_frame" if is_ability else "skill_frame"), asset_root)
+			frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			frame.set_anchors_preset(Control.PRESET_FULL_RECT)
+			btn.add_child(frame)
+			frames[node_id] = frame
 
-func _refresh_tree(buttons: Dictionary, data: Dictionary, get_level: Callable, can_spend_fn: Callable, drawer, palette: Dictionary) -> void:
+		if icon_paths.has(node_id):
+			const ICON_SIZE = 48.0
+			var icon_tr := TextureRect.new()
+			icon_tr.position = Vector2((box_size - ICON_SIZE) / 2.0, (box_size - ICON_SIZE) / 2.0)
+			icon_tr.size = Vector2(ICON_SIZE, ICON_SIZE)
+			icon_tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			icon_tr.texture = _tree_tex(asset_root, "icons/%s_locked.png" % icon_paths[node_id])
+			btn.add_child(icon_tr)
+			icons[node_id] = {"node": icon_tr, "path": icon_paths[node_id]}
+
+		if rankable_nodes.has(node_id):
+			# Native size (20x28), bottom-right corner of the frame, per the
+			# asset pack's own convention for badge_plus/rank badges.
+			var badge := TextureRect.new()
+			badge.size = Vector2(20, 28)
+			badge.position = Vector2(box_size - 20 - 2, box_size - 28 - 2)
+			badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			badge.visible = false
+			btn.add_child(badge)
+			rank_badges[node_id] = badge
+
+	content.add_child(selection_ring)
+
+	return {
+		"overlay": overlay, "sp_label": sp_label, "sp_bg": sp_bg, "buttons": buttons, "frames": frames, "icons": icons,
+		"rank_badges": rank_badges, "drawer": drawer,
+		"info_rank_label": info_rank_label, "info_name_label": info_name_label,
+		"info_branch_label": info_branch_label, "info_desc_label": info_desc_label,
+		"info_needs_label": info_needs_label, "info_current_label": info_current_label,
+		"info_next_label": info_next_label, "invest_button": invest_button, "invest_bg": invest_bg,
+		"invest_label": invest_label, "selection_ring": selection_ring, "info_icon": info_icon,
+		"node_icon_paths": icon_paths,
+		"asset_root": asset_root,
+		"node_branch": cfg.get("node_branch", {}),
+		"node_colors": cfg.get("node_colors", {}),
+		"branch_label_colors": cfg.get("branch_label_colors", {}),
+		"sp_right_margin": cfg.get("sp_right_margin", 10.0),
+		"sp_top_margin": cfg.get("sp_top_margin", 8.0),
+	}
+
+func _refresh_tree(buttons: Dictionary, frames: Dictionary, icons: Dictionary, rank_badges: Dictionary, data: Dictionary, get_level: Callable, can_spend_fn: Callable, drawer, palette: Dictionary, asset_root: String, node_branch: Dictionary) -> void:
+	var node_unlocked: Dictionary = {}
 	for node_id in buttons.keys():
 		if not data.has(node_id):
 			continue
@@ -1954,18 +2409,36 @@ func _refresh_tree(buttons: Dictionary, data: Dictionary, get_level: Callable, c
 		var is_skill: bool = node["type"] == "skill"
 		var can_spend: bool = can_spend_fn.call(node_id)
 		var is_maxed: bool = cur_lvl >= max_lvl
+		var is_locked: bool = cur_lvl == 0 and not can_spend
+		node_unlocked[node_id] = cur_lvl > 0
 
-		btn.text = node["name"]
-		var lvl_str: String
-		if is_maxed:
-			lvl_str = "MAXED"
-		elif is_skill:
-			lvl_str = "UNLOCKED" if cur_lvl >= 1 else "LOCKED"
-		else:
-			lvl_str = "Lv %d / %d" % [cur_lvl, max_lvl]
-		btn.tooltip_text = "%s  [%s]\n%s" % [node["name"], lvl_str, node.get("desc", "")]
+		if icons.has(node_id):
+			var icon_info: Dictionary = icons[node_id]
+			icon_info["node"].texture = _tree_tex(asset_root, "icons/%s%s.png" % [icon_info["path"], "_locked" if is_locked else ""])
 
-		if is_maxed:
+		if rank_badges.has(node_id):
+			var badge: TextureRect = rank_badges[node_id]
+			if is_locked:
+				badge.visible = false
+			else:
+				badge.visible = true
+				var badge_rank: int = max_lvl if is_maxed else cur_lvl
+				badge.texture = _tree_tex(asset_root, "status_icons/rank_badges/rank_%d%s.png" % [badge_rank, "_maxed" if is_maxed else ""])
+
+		if frames.has(node_id):
+			# Real frame art carries the locked/can-learn/learned state —
+			# no color tint on top of it.
+			btn.modulate = Color.WHITE
+			var folder := "ability_frame" if is_skill else "skill_frame"
+			var state: String
+			if cur_lvl > 0:
+				state = "learned_" + String(node_branch.get(node_id, "root"))
+			elif can_spend:
+				state = "can_learn"
+			else:
+				state = "locked"
+			frames[node_id].texture = _tree_tex(asset_root, "containers_9slice/%s/%s.png" % [folder, state])
+		elif is_maxed:
 			btn.modulate = palette["maxed_skill"] if is_skill else palette["maxed"]
 		elif can_spend:
 			btn.modulate = palette["avail_skill"] if is_skill else palette["avail"]
@@ -1975,59 +2448,240 @@ func _refresh_tree(buttons: Dictionary, data: Dictionary, get_level: Callable, c
 			btn.modulate = SKILL_NODE_LOCKED_COLOR
 
 	if drawer:
+		drawer.node_unlocked = node_unlocked
 		drawer.queue_redraw()
 
+# Moves the shared yellow selection ring (from `_build_tree_overlay`'s return
+# dict) to sit around whichever node button is currently selected, or hides
+# it when nothing is selected.
+func _update_tree_selection(buttons: Dictionary, info: Dictionary, selected_node: String) -> void:
+	var ring: Panel = info["selection_ring"]
+	if selected_node == "" or not buttons.has(selected_node):
+		ring.visible = false
+		return
+	var btn: Button = buttons[selected_node]
+	ring.position = btn.position - Vector2(4, 4)
+	ring.size = btn.size + Vector2(8, 8)
+	ring.visible = true
+
+# Fills the bottom info panel for whichever node is selected (name, type,
+# description, rank, prereq) and enables/disables the Invest button —
+# shared by both Elana's and Glint's trees.
+func _update_tree_info_panel(info: Dictionary, selected_node: String, data: Dictionary,
+		get_level: Callable, can_spend_fn: Callable) -> void:
+	var name_label: Label = info["info_name_label"]
+	var branch_label: Label = info["info_branch_label"]
+	var desc_label: Label = info["info_desc_label"]
+	var rank_label: Label = info["info_rank_label"]
+	var needs_label: Label = info["info_needs_label"]
+	var current_label: Label = info["info_current_label"]
+	var next_label: Label = info["info_next_label"]
+	var invest_btn: Button = info["invest_button"]
+	var invest_bg: NinePatchRect = info["invest_bg"]
+	var invest_label: Label = info["invest_label"]
+	var asset_root: String = info.get("asset_root", SKILL_UI)
+
+	if selected_node == "" or not data.has(selected_node):
+		name_label.text = "Select a node"
+		branch_label.text = ""
+		desc_label.text = ""
+		rank_label.text = ""
+		needs_label.text = ""
+		current_label.text = ""
+		next_label.text = ""
+		invest_btn.disabled = true
+		invest_bg.texture = _tree_tex(asset_root, "buttons/9slice/wood_disabled.png")
+		invest_label.text = "INVEST\n1 SP"
+		if info.get("info_icon"):
+			info["info_icon"].visible = false
+		return
+
+	var node: Dictionary = data[selected_node]
+	var cur_lvl: int = get_level.call(selected_node)
+	var max_lvl: int = int(node["max_level"])
+	var is_skill: bool = node["type"] == "skill"
+	var is_maxed: bool = cur_lvl >= max_lvl
+	var can_spend: bool = can_spend_fn.call(selected_node)
+
+	name_label.text = node["name"]
+	var node_branch: Dictionary = info.get("node_branch", {})
+	var branch_label_colors: Dictionary = info.get("branch_label_colors", {})
+	if node_branch.has(selected_node):
+		var branch: String = node_branch[selected_node]
+		branch_label.text = branch.to_upper()
+		branch_label.add_theme_color_override("font_color", branch_label_colors.get(branch, Color.WHITE))
+	else:
+		branch_label.text = String(node["type"]).to_upper()
+	desc_label.text = node.get("desc", "")
+
+	var icon_paths: Dictionary = info.get("node_icon_paths", {})
+	var info_icon: TextureRect = info.get("info_icon")
+	if info_icon and icon_paths.has(selected_node):
+		var is_locked: bool = cur_lvl == 0 and not can_spend
+		info_icon.texture = _tree_tex(asset_root, "icons/%s%s.png" % [icon_paths[selected_node], "_locked" if is_locked else ""])
+		info_icon.modulate = Color.WHITE
+		info_icon.visible = true
+	elif info_icon:
+		info_icon.visible = false
+
+	if is_maxed:
+		rank_label.text = "MAXED"
+	elif is_skill:
+		rank_label.text = "UNLOCKED" if cur_lvl >= 1 else "LOCKED"
+	else:
+		rank_label.text = "Rank %d / %d" % [cur_lvl, max_lvl]
+
+	if is_skill:
+		current_label.text = "Current value: %s" % ("Unlocked" if cur_lvl >= 1 else "Locked")
+		next_label.text = "" if cur_lvl >= 1 else "Next value: Unlocked"
+	else:
+		current_label.text = "Current value: %s" % _format_scaled_value(node.get("desc", ""), cur_lvl)
+		next_label.text = "" if is_maxed else "Next value: %s" % _format_scaled_value(node.get("desc", ""), cur_lvl + 1)
+
+	var prereq: String = node.get("prereq", "")
+	if prereq == "":
+		needs_label.text = ""
+	else:
+		var prereq_name: String = data[prereq]["name"] if data.has(prereq) else prereq
+		var prereq_met: bool = get_level.call(prereq) > 0
+		needs_label.text = "Needs: %s%s" % [prereq_name, "" if prereq_met else " (locked)"]
+
+	invest_btn.disabled = is_maxed or not can_spend
+	invest_bg.texture = _tree_tex(asset_root, "buttons/9slice/%s.png" % ("wood_disabled" if invest_btn.disabled else "wood_normal"))
+	invest_label.text = "MAXED" if is_maxed else "INVEST\n1 SP"
+
+# Scales the leading "/lvl" number in a node's desc text by `rank` (e.g.
+# "+15% max HP/lvl" at rank 2 -> "+30% max HP"). Descriptions without an
+# explicit "/lvl" marker aren't safe to scale (not every number in them is a
+# per-level rate), so those are returned unchanged.
+func _format_scaled_value(desc: String, rank: int) -> String:
+	if not desc.contains("per level"):
+		return desc
+	var regex := RegEx.new()
+	regex.compile("[+-]?\\d+(\\.\\d+)?")
+	var m := regex.search(desc)
+	if not m:
+		return desc
+	var matched: String = m.get_string()
+	var per_level: float = matched.to_float()
+	var value: float = per_level * rank
+	var sign: String = "+" if matched.begins_with("+") and value >= 0 else ""
+	var value_str: String = sign + (String.num(value, 0) if is_equal_approx(value, round(value)) else String.num(value, 1))
+	var result: String = desc.substr(0, m.get_start()) + value_str + desc.substr(m.get_end())
+	# Strip "per level" wherever it falls (trailing, or mid-sentence like
+	# Chain Lightning's) now that the value is a concrete total, not a rate.
+	var cleanup := RegEx.new()
+	cleanup.compile("\\s*per level\\s*")
+	result = cleanup.sub(result, " ", true)
+	return result.strip_edges()
+
 func _setup_skill_tree():
-	# Unified positions (all paths on one canvas)
+	# Unified positions (all paths on one canvas) — same node graph as before
+	# (see `connections` below, unchanged), just a tighter/evenly-spaced grid
+	# instead of loosely-scattered pixel values, to match the real mockup's
+	# clean box-table look. Columns within a path are COL_W apart, paths
+	# themselves are separated by PATH_GAP, rows are ROW_H apart.
+	const COL_W = 115.0
+	const ROW_H = 105.0
+	# Must clear LEFT_PAD(36) + SIDE_PAD(20) = 56 with room to spare, or
+	# adjacent containers overlap instead of leaving a visible gap between
+	# them (50 was 6px short of even touching exactly).
+	const PATH_GAP = 75.0
+	# Path-width math uses the bigger ABILITY_BOX_SIZE footprint (not the
+	# normal 64x64 one) so there's always room regardless of whether the
+	# edge node in a row/column happens to be an ability node or not — the
+	# gateway row is entirely abilities, for instance.
+	const BOX = ABILITY_BOX_SIZE
+	const SIDE_PAD = 20.0  # right/bottom padding between a container's edge and its nodes
+	# Left needs more than SIDE_PAD: a col-0 ability node (e.g. life_barrier_skill,
+	# blood_fury_skill) grows 8px further left than a normal node would, eating
+	# into a uniform margin until it's nearly touching the border.
+	const LEFT_PAD = 36.0
+	const TOP_PAD = 45.0   # top padding — bigger than SIDE_PAD since it also fits the title tab
+	const CONTENT_H = 630.0
+
+	# Starts at LEFT_PAD, not a smaller arbitrary margin, so LIFE's own
+	# container left edge (life_x0 - LEFT_PAD) lands at exactly 0 instead of
+	# clipping off the left of the scrollable content area.
+	var life_x0 = LEFT_PAD
+	var agile_x0 = life_x0 + 2 * COL_W + BOX + PATH_GAP
+	var elem_x0 = agile_x0 + 2 * COL_W + BOX + PATH_GAP
+	var power_x0 = elem_x0 + 3 * COL_W + BOX + PATH_GAP
+
+	# Exact combined span of all 4 containers (LIFE's left edge, which sits
+	# at 0, through POWER's right edge) — computed, not guessed, so the
+	# window/content width and the bottom info panel can match it exactly
+	# instead of drifting out of sync with whatever the grid math produces.
+	var container_span: float = power_x0 + COL_W * 2 + BOX + SIDE_PAD
+	var content_w: float = container_span + 10.0
+
+	var row0 = 10.0    # shared gateway row (herb mastery / quick digestion / air dash)
+	# +190 so the gateway row's nodes (and the connector lines dropping out
+	# of them) have clear breathing room above the containers below, instead
+	# of nearly touching their top edge.
+	var row1 = row0 + 190.0
+	var row2 = row1 + ROW_H
+	var row3 = row2 + ROW_H
+	var row4 = row3 + ROW_H
+
+	# Gateway row is centered across the whole canvas width (not tied to the
+	# LIFE path's columns) — three evenly-spaced boxes, centered as one group.
+	var gateway_span = COL_W * 2 + BOX
+	var gateway_x0 = (content_w - gateway_span) / 2.0
+
 	var positions: Dictionary = {
-		# Shared gateway — centered at x=860
-		"herb_mastery":       [860, 10],
-		"quick_digestion":    [700, 10],
+		# Shared gateway
+		"quick_digestion":    [gateway_x0, row0],
+		"herb_mastery":       [gateway_x0 + COL_W, row0],
 		# Always owned, standalone — deliberately not wired into any prereq chain
-		"air_dash_node":      [1020, 10],
-		# Life path — left column starting x=10
-		"vitality":           [10,  100],
-		"iron_body":          [155, 100],
-		"herb_heal_plus":     [10,  175],
-		"overheal_shield":    [155, 175],
-		"last_stand":         [300, 175],
-		"fortitude":          [10,  250],
-		"elem_resist":        [155, 250],
-		"bulwark":            [300, 250],
-		"life_barrier_skill": [10,  325],
-		# Agile path — starting x=420
-		"agility":            [420, 100],
-		"wall_jump_skill":    [565, 100],
-		"agility_herb_speed":        [420, 175],
-		"attack_speed_node":  [565, 175],
-		"flash_stun_skill":   [710, 175],
-		"luminosity_plus":    [565, 250],
-		"scouting_distance":  [710, 250],
-		"phantom_blur":       [420, 250],
-		"double_jump_skill":  [565, 325],
-		"dodge_roll_skill":   [420, 325],
-		# Elemental path — elemental_potency centered over 4 sub-cols at x=780,920,1060,1200
-		"elemental_potency":         [990, 100],
-		"casting_speed":      [780, 175],
-		"ice_potency":        [920, 175],
-		"fire_potency":       [1060,175],
-		"lightning_potency":  [1200,175],
-		"double_cast":        [780, 250],
-		"freeze":             [920, 250],
-		"burn":               [1060,250],
-		"chain_lightning":    [1200,250],
-		"shield_wall_skill":  [920, 325],
-		"fire_blast_skill":   [1060,325],
-		"storm_skill":        [1200,325],
-		# Power path — starting x=1390
-		"power_potency":         [1390,100],
-		"anger_strikes":      [1535,100],
-		"shockwave":          [1680,100],
-		"penetration":        [1390,175],
-		"berserker":          [1535,175],
-		"executioner":        [1680,175],
-		"bloodlust":          [1390,250],
-		"blood_fury_skill":   [1390,325],
+		"air_dash_node":      [gateway_x0 + COL_W * 2, row0],
+
+		# Life path
+		"vitality":           [life_x0,             row1],
+		"iron_body":          [life_x0 + COL_W,     row1],
+		"herb_heal_plus":     [life_x0,             row2],
+		"overheal_shield":    [life_x0 + COL_W,     row2],
+		"last_stand":         [life_x0 + COL_W * 2, row2],
+		"fortitude":          [life_x0,             row3],
+		"elem_resist":        [life_x0 + COL_W,     row3],
+		"bulwark":            [life_x0 + COL_W * 2, row3],
+		"life_barrier_skill": [life_x0,             row4],
+
+		# Agile path
+		"agility":            [agile_x0,             row1],
+		"wall_jump_skill":    [agile_x0 + COL_W,     row1],
+		"agility_herb_speed": [agile_x0,             row2],
+		"attack_speed_node":  [agile_x0 + COL_W,     row2],
+		"flash_stun_skill":   [agile_x0 + COL_W * 2, row2],
+		"phantom_blur":       [agile_x0,             row3],
+		"luminosity_plus":    [agile_x0 + COL_W,     row3],
+		"scouting_distance":  [agile_x0 + COL_W * 2, row3],
+		"dodge_roll_skill":   [agile_x0,             row4],
+		"double_jump_skill":  [agile_x0 + COL_W,     row4],
+
+		# Elemental path — elemental_potency centered over its 4 sub-columns
+		"elemental_potency":  [elem_x0 + COL_W * 1.5, row1],
+		"casting_speed":      [elem_x0,               row2],
+		"ice_potency":        [elem_x0 + COL_W,       row2],
+		"fire_potency":       [elem_x0 + COL_W * 2,   row2],
+		"lightning_potency":  [elem_x0 + COL_W * 3,   row2],
+		"double_cast":        [elem_x0,               row3],
+		"freeze":             [elem_x0 + COL_W,       row3],
+		"burn":               [elem_x0 + COL_W * 2,   row3],
+		"chain_lightning":    [elem_x0 + COL_W * 3,   row3],
+		"shield_wall_skill":  [elem_x0 + COL_W,       row4],
+		"fire_blast_skill":   [elem_x0 + COL_W * 2,   row4],
+		"storm_skill":        [elem_x0 + COL_W * 3,   row4],
+
+		# Power path
+		"power_potency":      [power_x0,             row1],
+		"anger_strikes":      [power_x0 + COL_W,     row1],
+		"shockwave":          [power_x0 + COL_W * 2, row1],
+		"penetration":        [power_x0,             row2],
+		"berserker":          [power_x0 + COL_W,     row2],
+		"executioner":        [power_x0 + COL_W * 2, row2],
+		"bloodlust":          [power_x0,             row3],
+		"blood_fury_skill":   [power_x0,             row4],
 	}
 
 	var connections: Array = [
@@ -2063,59 +2717,156 @@ func _setup_skill_tree():
 		["penetration","bloodlust"], ["bloodlust","blood_fury_skill"],
 	]
 
+	var ability_nodes: Dictionary = {}
+	var icon_paths: Dictionary = {}
+	var rankable_nodes: Dictionary = {}
+	var node_colors: Dictionary = {}
+	var node_branch: Dictionary = {}
+	var branch_label_colors: Dictionary = {}
+	for i in SKILL_PATH_BRANCH_NAMES.size():
+		branch_label_colors[SKILL_PATH_BRANCH_NAMES[i]] = SKILL_PATH_BRANCH_COLORS[i]
+	for node_id in positions.keys():
+		if not GameData.SKILL_TREE_DATA.has(node_id):
+			continue
+		var node: Dictionary = GameData.SKILL_TREE_DATA[node_id]
+		if node["type"] == "skill":
+			ability_nodes[node_id] = true
+		if int(node["max_level"]) > 1:
+			rankable_nodes[node_id] = true
+		var branch: String = SKILL_PATH_BRANCH_NAMES[int(node.get("path", 0))]
+		node_colors[node_id] = SKILL_PIPE_COLORS[int(node.get("path", 0))]
+		node_branch[node_id] = branch
+
+		# Icon filenames drop the "_skill"/"_node" suffix node_ids use
+		# (e.g. wall_jump_skill -> wall_jump.png); one real naming mismatch
+		# the pack has no fix for otherwise.
+		var icon_base: String = node_id
+		if icon_base.ends_with("_skill"):
+			icon_base = icon_base.substr(0, icon_base.length() - "_skill".length())
+		elif icon_base.ends_with("_node"):
+			icon_base = icon_base.substr(0, icon_base.length() - "_node".length())
+		if icon_base == "agility_herb_speed":
+			icon_base = "agility_herb_plus"
+		icon_paths[node_id] = "%s/%s" % [branch, icon_base]
+
 	var built = _build_tree_overlay({
 		"layer": 22,
-		"bg_color": Color(0.05, 0.08, 0.05, 0.88),
 		"title": "ELANA  ·  SKILL TREE",
 		"accent_color": Color(0.85, 0.85, 0.65),
-		"hint_color": Color(0.55, 0.55, 0.45),
-		"content_size": Vector2(1860, 420),
+		"content_size": Vector2(content_w, CONTENT_H),
+		"container_span": container_span,
 		"positions": positions,
 		"connections": connections,
-		"section_labels": [["LIFE", 10], ["AGILE", 420], ["ELEMENTAL", 780], ["POWER", 1390]],
+		"ability_nodes": ability_nodes,
+		"icon_paths": icon_paths,
+		"rankable_nodes": rankable_nodes,
+		"node_colors": node_colors,
+		"node_branch": node_branch,
+		"branch_label_colors": branch_label_colors,
+		"use_frames": true,
+		"sp_right_margin": 74.0,
+		"sp_top_margin": 60.0,
+		"title_straddle_top": true,
+		"section_labels": [],
+		"path_containers": [
+			{"label": "LIFE", "color": Color(0.3, 0.75, 0.35), "texture": "containers_9slice/panel/branch_life.png",
+				"title_texture": "containers_9slice/title_tab/life.png",
+				"rect": Rect2(life_x0 - LEFT_PAD, row1 - TOP_PAD, agile_x0 - PATH_GAP - life_x0 + LEFT_PAD + SIDE_PAD, row4 + BOX - (row1 - TOP_PAD) + SIDE_PAD)},
+			{"label": "AGILE", "color": Color(0.3, 0.6, 0.85), "texture": "containers_9slice/panel/branch_agile.png",
+				"title_texture": "containers_9slice/title_tab/agile.png",
+				"rect": Rect2(agile_x0 - LEFT_PAD, row1 - TOP_PAD, elem_x0 - PATH_GAP - agile_x0 + LEFT_PAD + SIDE_PAD, row4 + BOX - (row1 - TOP_PAD) + SIDE_PAD)},
+			{"label": "ELEMENTAL", "color": Color(0.65, 0.4, 0.85), "texture": "containers_9slice/panel/branch_elemental.png",
+				"title_texture": "containers_9slice/title_tab/elemental.png",
+				"rect": Rect2(elem_x0 - LEFT_PAD, row1 - TOP_PAD, power_x0 - PATH_GAP - elem_x0 + LEFT_PAD + SIDE_PAD, row4 + BOX - (row1 - TOP_PAD) + SIDE_PAD)},
+			{"label": "POWER", "color": Color(0.85, 0.35, 0.35), "texture": "containers_9slice/panel/branch_power.png",
+				"title_texture": "containers_9slice/title_tab/power.png",
+				"rect": Rect2(power_x0 - LEFT_PAD, row1 - TOP_PAD, COL_W * 2 + BOX + LEFT_PAD + SIDE_PAD, row4 + BOX - (row1 - TOP_PAD) + SIDE_PAD)},
+		],
 		"section_label_color": Color(0.6, 0.7, 0.55),
 		"on_node_pressed": _on_skill_node_pressed,
 	})
 	skill_overlay = built["overlay"]
 	_skill_sp_label = built["sp_label"]
-	_skill_sp_style = built["sp_style"]
+	_skill_sp_bg = built["sp_bg"]
 	_skill_node_buttons = built["buttons"]
+	_skill_node_frames = built["frames"]
+	_skill_node_icons = built["icons"]
+	_skill_node_rank_badges = built["rank_badges"]
 	_skill_line_drawer = built["drawer"]
+	_skill_info = built
+	built["invest_button"].pressed.connect(_on_skill_invest_pressed)
 	_refresh_skill_tree()
 
 func _on_skill_node_pressed(node_id: String) -> void:
-	GameData.spend_skill_point(node_id)
+	_skill_selected_node = node_id
+	_refresh_skill_info_panel()
+
+func _on_skill_invest_pressed() -> void:
+	if _skill_selected_node == "" or not GameData.can_spend_skill_point(_skill_selected_node):
+		return
+	GameData.spend_skill_point(_skill_selected_node)
 	_refresh_skill_tree()
 
+func _refresh_skill_info_panel() -> void:
+	_update_tree_selection(_skill_node_buttons, _skill_info, _skill_selected_node)
+	_update_tree_info_panel(_skill_info, _skill_selected_node, GameData.SKILL_TREE_DATA,
+		GameData.get_skill_level, GameData.can_spend_skill_point)
+
 func _refresh_skill_tree() -> void:
-	_refresh_tree(_skill_node_buttons, GameData.SKILL_TREE_DATA,
+	_refresh_tree(_skill_node_buttons, _skill_node_frames, _skill_node_icons, _skill_node_rank_badges, GameData.SKILL_TREE_DATA,
 		GameData.get_skill_level, GameData.can_spend_skill_point,
-		_skill_line_drawer, ELANA_TREE_PALETTE)
+		_skill_line_drawer, ELANA_TREE_PALETTE, _skill_info.get("asset_root", SKILL_UI), _skill_info.get("node_branch", {}))
+	_refresh_skill_info_panel()
+
+const GLINT_BRANCH_LABEL_COLORS: Dictionary = {
+	"root": Color(0.75, 0.75, 0.6), "weapon": Color(0.85, 0.55, 0.35), "herb": Color(0.4, 0.8, 0.45),
+}
+# Brighter versions of the same 3 colors for the connector pipes — root
+# matches Elana's own root brown; weapon/herb are brightened up from the
+# real title tab art's own colors (sampled: weapon ~RGB(154,64,16), herb
+# ~RGB(47,122,42)).
+const GLINT_BRANCH_PIPE_COLORS: Dictionary = {
+	"root": Color(0.8, 0.5, 0.15, 0.95), "weapon": Color(0.85, 0.45, 0.15, 0.95), "herb": Color(0.3, 0.85, 0.35, 0.95),
+}
 
 func _setup_glint_skill_tree():
+	# Only 2 specific gaps were ever flagged as too wide: weapon_damage→
+	# crit_chance, and lethal_striker→overcharge (both edge nodes with no
+	# row-2 neighbor underneath to visually anchor the gap next to them).
+	# Those 2 use a tightened 115px gap; every other gap keeps the original
+	# 145px spacing untouched — this does NOT apply Elana's COL_W grid
+	# wholesale to Glint's tree.
+	const COL_W = 145.0
+	const TIGHT_GAP = 115.0
+	# Row1 is both branches' top row; weapon's own row2 (its last row) is
+	# aligned to herb's row3 (herb's last row) rather than keeping its own
+	# separate value, so the two containers come out the same height.
+	const ROW1 = 170.0
+	const ROW2_HERB = 245.0
+	const ROW_LAST = 320.0  # weapon's row2 AND herb's row3 — same y, same container height
 	var positions: Dictionary = {
 		# Gateway — centered between the two branches
-		"g_ore_mastery":      [660, 10],
-		"g_quick_feed":       [515, 10],
+		"g_ore_mastery":      [720, 10],
+		"g_quick_feed":       [575, 10],
 		# Branch 1 — Weapon Enhancement (left, spine runs left→right)
-		"g_weapon_damage":    [10,   100],
-		"g_crit_chance":      [155,  100],
-		"g_crit_damage":      [155,  175],
-		"g_weapon_mastery":   [300,  100],
-		"g_combo_strike":     [230,  175],
-		"g_prime_form":       [370,  175],
-		"g_lethal_striker":   [445,  100],
-		"g_executioner":      [445,  175],
-		"g_overcharge":       [590,  100],
+		"g_weapon_damage":    [36,                    ROW1],
+		"g_crit_chance":      [36 + TIGHT_GAP,         ROW1],
+		"g_crit_damage":      [36 + TIGHT_GAP,         ROW_LAST],
+		"g_weapon_mastery":   [36 + TIGHT_GAP + COL_W, ROW1],
+		"g_combo_strike":     [36 + TIGHT_GAP + COL_W * 0.5, ROW_LAST],
+		"g_prime_form":       [36 + TIGHT_GAP + COL_W * 1.5, ROW_LAST],
+		"g_lethal_striker":   [36 + TIGHT_GAP + COL_W * 2, ROW1],
+		"g_executioner":      [36 + TIGHT_GAP + COL_W * 2, ROW_LAST],
+		"g_overcharge":       [36 + TIGHT_GAP * 2 + COL_W * 2, ROW1],
 		# Branch 2 — Herb Integration (right)
-		"g_herb_integration": [1045, 100],
-		"g_herb_elemental":  [800,  175],
-		"g_slow":             [655,  250],
-		"g_burn":             [800,  250],
-		"g_chain":            [945,  250],
-		"g_toxic":      [1000, 175],
-		"g_lifesteal":  [1145, 175],
-		"g_phantom":    [1290, 175],
+		"g_herb_integration": [840 + COL_W * 1.5, ROW1],
+		"g_herb_elemental":   [840,               ROW2_HERB],
+		"g_slow":             [840 - COL_W,       ROW_LAST],
+		"g_burn":             [840,               ROW_LAST],
+		"g_chain":            [840 + COL_W,       ROW_LAST],
+		"g_toxic":            [840 + COL_W,       ROW2_HERB],
+		"g_lifesteal":        [840 + COL_W * 2,   ROW2_HERB],
+		"g_phantom":          [840 + COL_W * 3,   ROW2_HERB],
 	}
 
 	var connections: Array = [
@@ -2141,34 +2892,102 @@ func _setup_glint_skill_tree():
 		["g_herb_elemental","g_chain"],
 	]
 
+	# Branch grouping — Glint's data has no "path" field like Elana's, so
+	# this is derived structurally from the 3 groups above instead.
+	const ROOT_NODES = ["g_ore_mastery", "g_quick_feed"]
+	const WEAPON_NODES = ["g_weapon_damage", "g_crit_chance", "g_crit_damage", "g_weapon_mastery",
+		"g_combo_strike", "g_prime_form", "g_lethal_striker", "g_executioner", "g_overcharge"]
+	const HERB_NODES = ["g_herb_integration", "g_herb_elemental", "g_slow", "g_burn", "g_chain",
+		"g_toxic", "g_lifesteal", "g_phantom"]
+
+	var rankable_nodes: Dictionary = {}
+	var icon_paths: Dictionary = {}
+	var node_branch: Dictionary = {}
+	var node_colors: Dictionary = {}
+	for node_id in ROOT_NODES:
+		node_branch[node_id] = "root"
+	for node_id in WEAPON_NODES:
+		node_branch[node_id] = "weapon"
+	for node_id in HERB_NODES:
+		node_branch[node_id] = "herb"
+
+	for node_id in positions.keys():
+		if not GameData.GLINT_SKILL_TREE_DATA.has(node_id):
+			continue
+		var node: Dictionary = GameData.GLINT_SKILL_TREE_DATA[node_id]
+		if int(node["max_level"]) > 1:
+			rankable_nodes[node_id] = true
+		var branch: String = node_branch.get(node_id, "root")
+		node_colors[node_id] = GLINT_BRANCH_PIPE_COLORS[branch]
+		# Icon filenames drop the "g_" prefix node_ids use (e.g.
+		# g_weapon_damage -> weapon/weapon_damage.png); one real naming
+		# mismatch the pack has no fix for otherwise.
+		var icon_base: String = "elemental" if node_id == "g_herb_elemental" else node_id.substr(2)
+		icon_paths[node_id] = "%s/%s" % [branch, icon_base]
+
 	var built = _build_tree_overlay({
 		"layer": 23,
-		"bg_color": Color(0.04, 0.07, 0.09, 0.88),
+		"asset_root": GLINT_SKILL_UI,
 		"title": "GLINT  ·  SKILL TREE",
 		"accent_color": Color(0.6, 0.9, 1.0),
-		"hint_color": Color(0.45, 0.55, 0.6),
-		"content_size": Vector2(1400, 420),
+		"content_size": Vector2(1374, 430),
+		"container_span": 1359.0,
+		"window_y_offset": 120.0,
 		"positions": positions,
 		"connections": connections,
-		"section_labels": [["WEAPON ENHANCEMENT", 10], ["HERB INTEGRATION", 800]],
+		"section_labels": [],
 		"section_label_color": Color(0.5, 0.65, 0.75),
 		"on_node_pressed": _on_glint_node_pressed,
+		"use_frames": true,
+		"rankable_nodes": rankable_nodes,
+		"icon_paths": icon_paths,
+		"node_branch": node_branch,
+		"node_colors": node_colors,
+		"branch_label_colors": GLINT_BRANCH_LABEL_COLORS,
+		"sp_right_margin": 74.0,
+		"sp_top_margin": 60.0,
+		"title_straddle_top": true,
+		"path_containers": [
+			{"label": "WEAPON ENHANCEMENT", "texture": "containers_9slice/panel/branch_weapon.png",
+				"title_texture": "containers_9slice/title_tab/weapon.png",
+				"rect": Rect2(0, 125, 640, 279)},
+			{"label": "HERB INTEGRATION", "texture": "containers_9slice/panel/branch_herb.png",
+				"title_texture": "containers_9slice/title_tab/herb.png",
+				"rect": Rect2(659, 125, 700, 279)},
+		],
 	})
 	glint_skill_overlay = built["overlay"]
 	_glint_sp_label = built["sp_label"]
-	_glint_sp_style = built["sp_style"]
+	_glint_sp_bg = built["sp_bg"]
 	_glint_node_buttons = built["buttons"]
+	_glint_node_frames = built["frames"]
+	_glint_node_icons = built["icons"]
+	_glint_node_rank_badges = built["rank_badges"]
 	_glint_line_drawer = built["drawer"]
+	_glint_info = built
+	built["invest_button"].pressed.connect(_on_glint_invest_pressed)
 	_refresh_glint_skill_tree()
 
 func _on_glint_node_pressed(node_id: String) -> void:
-	GameData.spend_glint_skill_point(node_id)
+	_glint_selected_node = node_id
+	_refresh_glint_info_panel()
+
+func _on_glint_invest_pressed() -> void:
+	if _glint_selected_node == "" or not GameData.can_spend_glint_skill_point(_glint_selected_node):
+		return
+	GameData.spend_glint_skill_point(_glint_selected_node)
 	_refresh_glint_skill_tree()
 
+func _refresh_glint_info_panel() -> void:
+	_update_tree_selection(_glint_node_buttons, _glint_info, _glint_selected_node)
+	_update_tree_info_panel(_glint_info, _glint_selected_node, GameData.GLINT_SKILL_TREE_DATA,
+		GameData.get_glint_skill_level, GameData.can_spend_glint_skill_point)
+
 func _refresh_glint_skill_tree() -> void:
-	_refresh_tree(_glint_node_buttons, GameData.GLINT_SKILL_TREE_DATA,
+	_refresh_tree(_glint_node_buttons, _glint_node_frames, _glint_node_icons, _glint_node_rank_badges, GameData.GLINT_SKILL_TREE_DATA,
 		GameData.get_glint_skill_level, GameData.can_spend_glint_skill_point,
-		_glint_line_drawer, GLINT_TREE_PALETTE)
+		_glint_line_drawer, GLINT_TREE_PALETTE, _glint_info.get("asset_root", SKILL_UI), _glint_info.get("node_branch", {}))
+	_refresh_glint_info_panel()
 
 # ── Item/Monster & Herb/Ore dictionaries ("V" / "H") ─────────────────────────
 # Book-style: one entry shown per "page" (icon on the left leaf, name+desc on
@@ -2197,7 +3016,7 @@ func _build_dex_overlay(title_text: String, accent_color: Color, layer_num: int,
 	var title = Label.new()
 	title.text = title_text
 	title.position = Vector2(16, 8)
-	title.add_theme_font_size_override("font_size", 15)
+	title.add_theme_font_size_override("font_size", 17)
 	title.add_theme_color_override("font_color", accent_color)
 	overlay.add_child(title)
 
@@ -2259,12 +3078,12 @@ func _build_dex_overlay(title_text: String, accent_color: Color, layer_num: int,
 	right_margin.add_child(right_vbox)
 
 	var page_name = Label.new()
-	page_name.add_theme_font_size_override("font_size", 20)
+	page_name.add_theme_font_size_override("font_size", 22)
 	page_name.add_theme_color_override("font_color", Color(0.95, 0.9, 0.8))
 	right_vbox.add_child(page_name)
 
 	var page_desc = Label.new()
-	page_desc.add_theme_font_size_override("font_size", 12)
+	page_desc.add_theme_font_size_override("font_size", 14)
 	page_desc.add_theme_color_override("font_color", Color(0.85, 0.8, 0.7))
 	page_desc.autowrap_mode = TextServer.AUTOWRAP_WORD
 	page_desc.custom_minimum_size = Vector2(350, 0)
@@ -2283,7 +3102,7 @@ func _build_dex_overlay(title_text: String, accent_color: Color, layer_num: int,
 	var prev_btn = GameData.make_styled_button("< Prev", Vector2(90, 30), 12)
 	nav_hbox.add_child(prev_btn)
 	var page_indicator = Label.new()
-	page_indicator.add_theme_font_size_override("font_size", 13)
+	page_indicator.add_theme_font_size_override("font_size", 15)
 	page_indicator.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	nav_hbox.add_child(page_indicator)
 	var next_btn = GameData.make_styled_button("Next >", Vector2(90, 30), 12)
@@ -2439,7 +3258,7 @@ func _setup_full_map() -> void:
 	var title = Label.new()
 	title.text = "MAP"
 	title.position = Vector2(16, 8)
-	title.add_theme_font_size_override("font_size", 15)
+	title.add_theme_font_size_override("font_size", 17)
 	title.add_theme_color_override("font_color", Color(0.65, 0.75, 0.85))
 	_full_map_overlay.add_child(title)
 
@@ -2558,7 +3377,7 @@ func _setup_options() -> void:
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.anchor_right = 1.0
 	title.offset_top = 16
-	title.add_theme_font_size_override("font_size", 18)
+	title.add_theme_font_size_override("font_size", 20)
 	title.add_theme_color_override("font_color", Color(0.92, 0.87, 0.72))
 	_options_panel.add_child(title)
 
@@ -2603,7 +3422,7 @@ func _setup_options() -> void:
 	s_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	s_title.anchor_right = 1.0
 	s_title.offset_top = 24
-	s_title.add_theme_font_size_override("font_size", 22)
+	s_title.add_theme_font_size_override("font_size", 24)
 	s_title.add_theme_color_override("font_color", Color(0.92, 0.87, 0.72))
 	_options_settings_panel.add_child(s_title)
 
@@ -2658,7 +3477,7 @@ func _setup_options() -> void:
 	for placeholder in ["Master Volume — coming soon", "SFX Volume — coming soon", "Controls — coming soon"]:
 		var lbl = Label.new()
 		lbl.text = placeholder
-		lbl.add_theme_font_size_override("font_size", 12)
+		lbl.add_theme_font_size_override("font_size", 14)
 		lbl.add_theme_color_override("font_color", Color(0.38, 0.38, 0.5))
 		s_vbox.add_child(lbl)
 
@@ -2736,7 +3555,7 @@ func show_death_screen() -> void:
 	title.set_anchors_preset(Control.PRESET_CENTER)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 56)
+	title.add_theme_font_size_override("font_size", 58)
 	title.add_theme_color_override("font_color", Color(0.75, 0.08, 0.08))
 	title.position = Vector2(-250, -50)
 	title.size = Vector2(500, 60)
@@ -2748,7 +3567,7 @@ func show_death_screen() -> void:
 	subtitle.set_anchors_preset(Control.PRESET_CENTER)
 	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	subtitle.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	subtitle.add_theme_font_size_override("font_size", 14)
+	subtitle.add_theme_font_size_override("font_size", 16)
 	subtitle.add_theme_color_override("font_color", Color(0.75, 0.75, 0.75))
 	subtitle.position = Vector2(-250, 25)
 	subtitle.size = Vector2(500, 30)
@@ -2991,15 +3810,29 @@ func _process(delta):
 		_update_prompt_position()
 	if char_screen_open:
 		refresh_character_screen()
+	if inventory_open and _inventory_desc_label and hovered_inventory_slot != _inventory_last_hovered:
+		_inventory_last_hovered = hovered_inventory_slot
+		if hovered_inventory_slot < 0:
+			_inventory_desc_label.text = ""
+		else:
+			var data = GameData.inventory_slots[hovered_inventory_slot]
+			if data["item"] == "":
+				_inventory_desc_label.text = ""
+			else:
+				var item_name: String = ItemSlot.ITEM_NAMES.get(data["item"], data["item"])
+				var desc: String = ITEM_DESCRIPTIONS.get(data["item"], "")
+				_inventory_desc_label.text = "%s\n%s" % [item_name, desc] if desc != "" else item_name
 	if skill_tree_open and _skill_sp_label:
 		_skill_sp_label.text = "%d SP Available" % GameData.sp
-		_update_toggle_button_glow(_skill_sp_style, GameData.sp > 0)
+		_resize_sp_badge(_skill_sp_bg, _skill_sp_label, _skill_info.get("sp_right_margin", 10.0), _skill_info.get("sp_top_margin", 8.0))
+		_update_button_modulate_glow(_skill_sp_bg, GameData.sp > 0)
 		if GameData.sp != _skill_last_sp:
 			_skill_last_sp = GameData.sp
 			_refresh_skill_tree()
 	if glint_tree_open and _glint_sp_label:
 		_glint_sp_label.text = "%d SP Available" % GameData.glint_sp
-		_update_toggle_button_glow(_glint_sp_style, GameData.glint_sp > 0)
+		_resize_sp_badge(_glint_sp_bg, _glint_sp_label, _glint_info.get("sp_right_margin", 10.0), _glint_info.get("sp_top_margin", 8.0))
+		_update_button_modulate_glow(_glint_sp_bg, GameData.glint_sp > 0)
 		if GameData.glint_sp != _glint_last_sp:
 			_glint_last_sp = GameData.glint_sp
 			_refresh_glint_skill_tree()
