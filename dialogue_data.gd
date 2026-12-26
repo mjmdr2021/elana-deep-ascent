@@ -6,6 +6,17 @@
 # localization/culture handling later (e.g. swapping these for tr() keys)
 # without having to go hunting through cutscene logic first.
 
+# Name-tag color for each known speaker, per assets/ui_windows/dialogue/README.md's
+# table — hud.gd's show_dialogue() falls back to this when a call doesn't pass
+# its own speaker_tags override. Stone Being isn't in that table (not yet
+# assigned a color by the art pack), so it falls back to "gray" here too.
+const SPEAKER_TAGS: Dictionary = {
+	"Elana": "blue",
+	"Glint": "cyan",
+	"Moleman": "brown",
+	"Stone Being": "gray",
+}
+
 # ── Opening Cutscene (elana.gd, _start_intro_cutscene) ──────────────────────
 const INTRO_PART1: Array = [
 	{"speaker": "Elana", "text": "Where am I?"},
@@ -117,7 +128,7 @@ const LORE_RITUAL_NODE_EXPLANATION: Array = [
 	{"speaker": "Elana", "text": "It's like it was torn from a notebook."},
 	{"speaker": "Elana", "text": "It says..."},
 	{"speaker": "Elana", "text": "These \"Ritual Nodes\" that light up—"},
-	{"speaker": "Elana", "text": "they apparently store my soul."},
+	{"speaker": "Elana", "text": "they apparently store a copy of my soul."},
 	{"speaker": "Elana", "text": "So when I die, these things revive me,"},
 	{"speaker": "Elana", "text": "and I start all over again."},
 ]

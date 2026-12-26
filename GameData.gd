@@ -786,6 +786,11 @@ func _ready() -> void:
 	for i in 10:
 		quickslot_slots[i] = {"item": "", "count": 0}
 
+	load_settings()
+	set_window_mode(window_mode)
+	_apply_bus_volume("Master", master_volume)
+	_apply_bus_volume("SFX", sfx_volume)
+
 func add_item(item_id: String) -> bool:
 	# Quickslots first — a matching stack there, then an empty quickslot —
 	# only falls through to the main inventory once the quickslots are full.
@@ -1344,6 +1349,7 @@ func set_window_mode(mode: int) -> void:
 			DisplayServer.window_set_position((screen_size - window_resolution) / 2)
 		1:
 			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+	save_settings()
 
 func set_window_resolution(res: Vector2i) -> void:
 	window_resolution = res
@@ -1351,6 +1357,63 @@ func set_window_resolution(res: Vector2i) -> void:
 		DisplayServer.window_set_size(res)
 		var screen_size = DisplayServer.screen_get_size()
 		DisplayServer.window_set_position((screen_size - res) / 2)
+	save_settings()
+
+# Separate from save_game()/load_game() (SAVE_PATH) on purpose — these need to
+# exist and apply before any save file does (title screen, first-ever launch).
+const SETTINGS_PATH := "user://settings.json"
+var master_volume: float = 1.0
+var sfx_volume: float = 1.0
+
+func _apply_bus_volume(bus_name: String, value: float) -> void:
+	var idx := AudioServer.get_bus_index(bus_name)
+	if idx == -1:
+		return
+	AudioServer.set_bus_mute(idx, value <= 0.0)
+	if value > 0.0:
+		AudioServer.set_bus_volume_db(idx, linear_to_db(value))
+
+func set_master_volume(value: float) -> void:
+	master_volume = value
+	_apply_bus_volume("Master", value)
+	save_settings()
+
+func set_sfx_volume(value: float) -> void:
+	sfx_volume = value
+	_apply_bus_volume("SFX", value)
+	save_settings()
+
+func save_settings() -> void:
+	var data := {
+		"window_mode": window_mode,
+		"window_resolution": [window_resolution.x, window_resolution.y],
+		"master_volume": master_volume,
+		"sfx_volume": sfx_volume,
+	}
+	var file = FileAccess.open(SETTINGS_PATH, FileAccess.WRITE)
+	if file == null:
+		push_warning("GameData.save_settings(): failed to open settings file for writing")
+		return
+	file.store_string(JSON.stringify(data))
+	file.close()
+
+func load_settings() -> void:
+	if not FileAccess.file_exists(SETTINGS_PATH):
+		return
+	var file = FileAccess.open(SETTINGS_PATH, FileAccess.READ)
+	if file == null:
+		return
+	var text = file.get_as_text()
+	file.close()
+	var parsed = JSON.parse_string(text)
+	if typeof(parsed) != TYPE_DICTIONARY:
+		return
+	window_mode = parsed.get("window_mode", window_mode)
+	var res = parsed.get("window_resolution", null)
+	if res is Array and res.size() == 2:
+		window_resolution = Vector2i(res[0], res[1])
+	master_volume = parsed.get("master_volume", master_volume)
+	sfx_volume = parsed.get("sfx_volume", sfx_volume)
 
 func make_stun_indicator() -> Label:
 	var label = Label.new()

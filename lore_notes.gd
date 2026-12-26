@@ -1,8 +1,8 @@
 extends "res://player_proximity_area.gd"
 
-# Readable world notes — pick up (E) to read, same "system dialog" prompt
-# style herb.gd's own pickup hint uses (HUD.show_prompt(), red-bordered box),
-# except this always shows while she's in range rather than herb's one-shot-
+# Readable world notes — pick up (E) to read, same system-tip stone sign
+# herb.gd's own pickup hint uses (HUD.show_prompt()), except this always
+# shows while she's in range rather than herb's one-shot-
 # per-playthrough hint — every note is its own individual pickup. note_type
 # picks which dialogue this particular placed instance shows on pickup — add
 # a new case to both the enum and _pick_up()'s match when a future note
@@ -24,6 +24,7 @@ func _ready() -> void:
 		queue_free()
 		return
 	_prompt_id = "lore_note_" + name
+	$AnimatedSprite2D.play("idle")
 
 func _process(_delta: float) -> void:
 	_update_pickup_hint()
@@ -32,7 +33,7 @@ func _process(_delta: float) -> void:
 
 func _update_pickup_hint() -> void:
 	if player_inside:
-		HUD.show_prompt("E to pickup", self, _prompt_id)
+		HUD.show_prompt("{interact} to pickup", _prompt_id)
 	else:
 		HUD.hide_prompt(_prompt_id)
 

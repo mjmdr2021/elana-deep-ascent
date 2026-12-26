@@ -52,6 +52,6 @@ func _update_pickup_hint() -> void:
 	if not show_pickup_hint or GameData.herb_pickup_hint_shown:
 		return
 	if player_inside:
-		HUD.show_prompt("E to pickup", self, "herb_pickup_hint", Vector2(0, -16))
+		HUD.show_prompt("{interact} to pickup", "herb_pickup_hint")
 	else:
 		HUD.hide_prompt("herb_pickup_hint")

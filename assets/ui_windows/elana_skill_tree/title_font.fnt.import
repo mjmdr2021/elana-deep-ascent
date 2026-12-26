@@ -1,0 +1,17 @@
+[remap]
+
+importer="font_data_bmfont"
+type="FontFile"
+uid="uid://brmow4ody5fbn"
+path="res://.godot/imported/title_font.fnt-9c3bf970df2c2488caaa45f5b66a96fa.fontdata"
+
+[deps]
+
+source_file="res://assets/ui_windows/elana_skill_tree/title_font.fnt"
+dest_files=["res://.godot/imported/title_font.fnt-9c3bf970df2c2488caaa45f5b66a96fa.fontdata"]
+
+[params]
+
+fallbacks=[]
+compress=true
+scaling_mode=2

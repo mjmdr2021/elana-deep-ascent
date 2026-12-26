@@ -156,7 +156,6 @@ texture = ExtResource("71_cavewall")
 centered = false
 
 [node name="CanvasModulate" type="CanvasModulate" parent="." unique_id=131961921]
-visible = false
 z_index = 1
 color = Color(0.1434817, 0.0862168, 0.027734473, 0.94509804)
 
@@ -192,7 +191,6 @@ mouse_filter = 2
 layer = 100
 
 [node name="ColorRect" type="ColorRect" parent="FogOfWar/BootCover" unique_id=62101562]
-visible = false
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0

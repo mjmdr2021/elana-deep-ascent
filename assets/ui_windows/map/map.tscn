@@ -1,0 +1,231 @@
+[gd_scene load_steps=26 format=3]
+
+[ext_resource type="Script" path="res://assets/ui_windows/map/map_window.gd" id="1_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/map/icon_glint.png" id="2_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/map/pin_elana.png" id="3_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/map/shading.png" id="4_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/map/frame.png" id="5_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/map/zoom_in_normal.png" id="6_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/map/zoom_in_hover.png" id="7_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/map/zoom_in_pressed.png" id="8_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/map/zoom_out_normal.png" id="9_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/map/zoom_out_hover.png" id="10_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/map/zoom_out_pressed.png" id="11_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/map/find_elana_normal.png" id="12_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/map/find_elana_hover.png" id="13_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/map/find_elana_pressed.png" id="14_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/map/tag.png" id="15_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/map/hand.png" id="16_r"]
+[ext_resource type="FontFile" path="res://assets/ui_windows/shared/miner_label.tres" id="17_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/map/title_left.png" id="18_r"]
+[ext_resource type="FontFile" path="res://assets/ui_windows/map/title_font.fnt" id="19_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/map/title_right.png" id="20_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/shared/close_normal.png" id="21_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/shared/close_hover.png" id="22_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/shared/close_pressed.png" id="23_r"]
+[ext_resource type="Shader" path="res://assets/ui_windows/map/map_ink.gdshader" id="24_r"]
+
+[sub_resource type="ShaderMaterial" id="ink"]
+shader = ExtResource("24_r")
+
+[node name="MapWindow" type="Control"]
+texture_filter = 1
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_r")
+
+[node name="Dim" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color(0, 0, 0, 0.6)
+
+[node name="Canvas" type="SubViewport" parent="."]
+disable_3d = true
+size = Vector2i(380, 177)
+render_target_update_mode = 0
+
+[node name="Ink" type="ColorRect" parent="Canvas"]
+offset_right = 380.0
+offset_bottom = 177.0
+material = SubResource("ink")
+
+[node name="View" type="TextureRect" parent="."]
+layout_mode = 0
+offset_left = 200.0
+offset_top = 136.0
+offset_right = 1720.0
+offset_bottom = 844.0
+clip_contents = true
+mouse_default_cursor_shape = 13
+expand_mode = 1
+
+[node name="Icons" type="Control" parent="View"]
+layout_mode = 0
+mouse_filter = 2
+
+[node name="Glint" type="TextureRect" parent="View"]
+layout_mode = 0
+offset_right = 56.0
+offset_bottom = 56.0
+texture = ExtResource("2_r")
+mouse_filter = 1
+
+[node name="Elana" type="TextureRect" parent="View"]
+layout_mode = 0
+offset_right = 76.0
+offset_bottom = 96.0
+texture = ExtResource("3_r")
+mouse_filter = 1
+
+[node name="Shading" type="TextureRect" parent="View"]
+layout_mode = 0
+offset_right = 1520.0
+offset_bottom = 708.0
+texture = ExtResource("4_r")
+mouse_filter = 2
+
+[node name="Frame" type="TextureRect" parent="."]
+layout_mode = 0
+offset_left = 64.0
+offset_top = 68.0
+offset_right = 1856.0
+offset_bottom = 900.0
+texture = ExtResource("5_r")
+mouse_filter = 2
+
+[node name="ZoomInButton" type="TextureButton" parent="."]
+layout_mode = 0
+offset_left = 1640.0
+offset_top = 612.0
+offset_right = 1708.0
+offset_bottom = 680.0
+focus_mode = 0
+texture_normal = ExtResource("6_r")
+texture_hover = ExtResource("7_r")
+texture_pressed = ExtResource("8_r")
+
+[node name="ZoomOutButton" type="TextureButton" parent="."]
+layout_mode = 0
+offset_left = 1640.0
+offset_top = 688.0
+offset_right = 1708.0
+offset_bottom = 756.0
+focus_mode = 0
+texture_normal = ExtResource("9_r")
+texture_hover = ExtResource("10_r")
+texture_pressed = ExtResource("11_r")
+
+[node name="FindElanaButton" type="TextureButton" parent="."]
+layout_mode = 0
+offset_left = 1640.0
+offset_top = 764.0
+offset_right = 1708.0
+offset_bottom = 832.0
+focus_mode = 0
+texture_normal = ExtResource("12_r")
+texture_hover = ExtResource("13_r")
+texture_pressed = ExtResource("14_r")
+
+[node name="DragHint" type="NinePatchRect" parent="."]
+layout_mode = 0
+offset_left = 820.0
+offset_top = 784.0
+offset_right = 1100.0
+offset_bottom = 840.0
+mouse_filter = 2
+texture = ExtResource("15_r")
+patch_margin_left = 24
+patch_margin_top = 24
+patch_margin_right = 24
+patch_margin_bottom = 24
+axis_stretch_horizontal = 1
+
+[node name="Hand" type="TextureRect" parent="DragHint"]
+layout_mode = 0
+offset_left = 20.0
+offset_top = 12.0
+offset_right = 52.0
+offset_bottom = 40.0
+mouse_filter = 2
+texture = ExtResource("16_r")
+
+[node name="Text" type="Label" parent="DragHint"]
+layout_mode = 0
+offset_left = 60.0
+offset_top = 4.0
+offset_right = 252.0
+offset_bottom = 44.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.180392, 0.101961, 0.0470588, 1)
+theme_override_fonts/font = ExtResource("17_r")
+theme_override_font_sizes/font_size = 40
+text = "DRAG TO MOVE"
+
+[node name="NameTag" type="NinePatchRect" parent="."]
+visible = false
+layout_mode = 0
+offset_right = 160.0
+offset_bottom = 56.0
+mouse_filter = 2
+texture = ExtResource("15_r")
+patch_margin_left = 24
+patch_margin_top = 24
+patch_margin_right = 24
+patch_margin_bottom = 24
+axis_stretch_horizontal = 1
+
+[node name="Text" type="Label" parent="NameTag"]
+layout_mode = 0
+offset_left = 24.0
+offset_top = 4.0
+offset_right = 144.0
+offset_bottom = 44.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.180392, 0.101961, 0.0470588, 1)
+theme_override_fonts/font = ExtResource("17_r")
+theme_override_font_sizes/font_size = 40
+text = "MOLEMAN"
+
+[node name="Title" type="HBoxContainer" parent="."]
+layout_mode = 0
+offset_left = 360.0
+offset_top = -4.0
+offset_right = 1560.0
+offset_bottom = 64.0
+mouse_filter = 2
+theme_override_constants/separation = 12
+alignment = 1
+
+[node name="Left" type="TextureRect" parent="Title"]
+layout_mode = 2
+mouse_filter = 2
+texture = ExtResource("18_r")
+stretch_mode = 2
+
+[node name="Text" type="Label" parent="Title"]
+layout_mode = 2
+theme_override_fonts/font = ExtResource("19_r")
+theme_override_font_sizes/font_size = 68
+text = "MAP"
+
+[node name="Right" type="TextureRect" parent="Title"]
+layout_mode = 2
+mouse_filter = 2
+texture = ExtResource("20_r")
+stretch_mode = 2
+
+[node name="CloseButton" type="TextureButton" parent="."]
+layout_mode = 0
+offset_left = 1772.0
+offset_top = 52.0
+offset_right = 1816.0
+offset_bottom = 96.0
+texture_normal = ExtResource("21_r")
+texture_hover = ExtResource("22_r")
+texture_pressed = ExtResource("23_r")

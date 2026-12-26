@@ -1,0 +1,197 @@
+[gd_scene load_steps=10 format=3]
+
+[ext_resource type="FontFile" path="res://assets/ui_windows/shared/miner_label.tres" id="1_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/inventory/window.png" id="2_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/inventory/title_left.png" id="3_r"]
+[ext_resource type="FontFile" path="res://assets/ui_windows/inventory/title_font.fnt" id="4_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/inventory/title_right.png" id="5_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/shared/close_normal.png" id="6_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/shared/close_hover.png" id="7_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/shared/close_pressed.png" id="8_r"]
+[ext_resource type="FontFile" path="res://assets/ui_windows/shared/NotoSans-SemiBold.ttf" id="9_r"]
+
+[node name="Inventory" type="Control"]
+texture_filter = 1
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Dim" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color(0, 0, 0, 0.6)
+
+[node name="Window" type="TextureRect" parent="."]
+layout_mode = 0
+offset_left = 748.0
+offset_top = 196.0
+offset_right = 1172.0
+offset_bottom = 800.0
+texture = ExtResource("2_r")
+mouse_filter = 2
+
+[node name="Title" type="HBoxContainer" parent="."]
+layout_mode = 0
+offset_left = 362.0
+offset_top = 112.0
+offset_right = 1562.0
+offset_bottom = 180.0
+mouse_filter = 2
+theme_override_constants/separation = 12
+alignment = 1
+
+[node name="Left" type="TextureRect" parent="Title"]
+layout_mode = 2
+mouse_filter = 2
+texture = ExtResource("3_r")
+stretch_mode = 2
+
+[node name="Text" type="Label" parent="Title"]
+layout_mode = 2
+theme_override_fonts/font = ExtResource("4_r")
+theme_override_font_sizes/font_size = 68
+text = "INVENTORY"
+
+[node name="Right" type="TextureRect" parent="Title"]
+layout_mode = 2
+mouse_filter = 2
+texture = ExtResource("5_r")
+stretch_mode = 2
+
+[node name="CloseButton" type="TextureButton" parent="."]
+layout_mode = 0
+offset_left = 1128.0
+offset_top = 176.0
+offset_right = 1172.0
+offset_bottom = 220.0
+texture_normal = ExtResource("6_r")
+texture_hover = ExtResource("7_r")
+texture_pressed = ExtResource("8_r")
+
+[node name="Slots" type="GridContainer" parent="."]
+layout_mode = 0
+offset_left = 812.0
+offset_top = 280.0
+offset_right = 1108.0
+offset_bottom = 576.0
+theme_override_constants/h_separation = 4
+theme_override_constants/v_separation = 4
+columns = 5
+
+[node name="Slot1" type="Control" parent="Slots"]
+custom_minimum_size = Vector2(56, 56)
+layout_mode = 2
+
+[node name="Slot2" type="Control" parent="Slots"]
+custom_minimum_size = Vector2(56, 56)
+layout_mode = 2
+
+[node name="Slot3" type="Control" parent="Slots"]
+custom_minimum_size = Vector2(56, 56)
+layout_mode = 2
+
+[node name="Slot4" type="Control" parent="Slots"]
+custom_minimum_size = Vector2(56, 56)
+layout_mode = 2
+
+[node name="Slot5" type="Control" parent="Slots"]
+custom_minimum_size = Vector2(56, 56)
+layout_mode = 2
+
+[node name="Slot6" type="Control" parent="Slots"]
+custom_minimum_size = Vector2(56, 56)
+layout_mode = 2
+
+[node name="Slot7" type="Control" parent="Slots"]
+custom_minimum_size = Vector2(56, 56)
+layout_mode = 2
+
+[node name="Slot8" type="Control" parent="Slots"]
+custom_minimum_size = Vector2(56, 56)
+layout_mode = 2
+
+[node name="Slot9" type="Control" parent="Slots"]
+custom_minimum_size = Vector2(56, 56)
+layout_mode = 2
+
+[node name="Slot10" type="Control" parent="Slots"]
+custom_minimum_size = Vector2(56, 56)
+layout_mode = 2
+
+[node name="Slot11" type="Control" parent="Slots"]
+custom_minimum_size = Vector2(56, 56)
+layout_mode = 2
+
+[node name="Slot12" type="Control" parent="Slots"]
+custom_minimum_size = Vector2(56, 56)
+layout_mode = 2
+
+[node name="Slot13" type="Control" parent="Slots"]
+custom_minimum_size = Vector2(56, 56)
+layout_mode = 2
+
+[node name="Slot14" type="Control" parent="Slots"]
+custom_minimum_size = Vector2(56, 56)
+layout_mode = 2
+
+[node name="Slot15" type="Control" parent="Slots"]
+custom_minimum_size = Vector2(56, 56)
+layout_mode = 2
+
+[node name="Slot16" type="Control" parent="Slots"]
+custom_minimum_size = Vector2(56, 56)
+layout_mode = 2
+
+[node name="Slot17" type="Control" parent="Slots"]
+custom_minimum_size = Vector2(56, 56)
+layout_mode = 2
+
+[node name="Slot18" type="Control" parent="Slots"]
+custom_minimum_size = Vector2(56, 56)
+layout_mode = 2
+
+[node name="Slot19" type="Control" parent="Slots"]
+custom_minimum_size = Vector2(56, 56)
+layout_mode = 2
+
+[node name="Slot20" type="Control" parent="Slots"]
+custom_minimum_size = Vector2(56, 56)
+layout_mode = 2
+
+[node name="Slot21" type="Control" parent="Slots"]
+custom_minimum_size = Vector2(56, 56)
+layout_mode = 2
+
+[node name="Slot22" type="Control" parent="Slots"]
+custom_minimum_size = Vector2(56, 56)
+layout_mode = 2
+
+[node name="Slot23" type="Control" parent="Slots"]
+custom_minimum_size = Vector2(56, 56)
+layout_mode = 2
+
+[node name="Slot24" type="Control" parent="Slots"]
+custom_minimum_size = Vector2(56, 56)
+layout_mode = 2
+
+[node name="Slot25" type="Control" parent="Slots"]
+custom_minimum_size = Vector2(56, 56)
+layout_mode = 2
+
+[node name="ItemNotes" type="Label" parent="."]
+layout_mode = 0
+offset_left = 832.0
+offset_top = 624.0
+offset_right = 1088.0
+offset_bottom = 708.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.18039, 0.10196, 0.047059, 1)
+theme_override_fonts/font = ExtResource("9_r")
+theme_override_font_sizes/font_size = 18
+autowrap_mode = 3
+clip_text = true

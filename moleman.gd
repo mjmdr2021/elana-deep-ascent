@@ -3,9 +3,6 @@ extends "res://player_proximity_area.gd"
 const TRADE_UI_SCENE = preload("res://moleman_trade_ui.tscn")
 const DialogueData = preload("res://dialogue_data.gd")
 
-const ELANA_DIALOGUE_COLOR: Color = Color(0.15, 0.35, 0.85)
-const MOLEMAN_DIALOGUE_COLOR: Color = Color(0.15, 0.55, 0.2)
-
 # Per-instance — set this in the Inspector for other Molemen to give each one
 # their own conversation. This first one's default lines live in dialogue_data.gd.
 @export var talk_lines: Array = DialogueData.MOLEMAN_FIRST_TALK
@@ -93,16 +90,13 @@ func _on_talk_pressed() -> void:
 	var scene_path = get_tree().current_scene.scene_file_path
 	var talked_key = name + "_talked"
 	if GameData.is_removed(scene_path, talked_key):
-		HUD.show_dialogue(DialogueData.MOLEMAN_REPEAT_TALK, true, {"Moleman": self}, {"Moleman": MOLEMAN_DIALOGUE_COLOR})
+		HUD.show_dialogue(DialogueData.MOLEMAN_REPEAT_TALK, true, {"Moleman": self})
 		return
 	GameData.mark_removed(scene_path, talked_key)
 	if talk_lines.is_empty():
 		GameData.spawn_float_text("...", global_position, Color(0.85, 0.75, 0.6))
 		return
-	HUD.show_dialogue(talk_lines, true, {"Moleman": self}, {
-		"Elana": ELANA_DIALOGUE_COLOR,
-		"Moleman": MOLEMAN_DIALOGUE_COLOR,
-	})
+	HUD.show_dialogue(talk_lines, true, {"Moleman": self})
 
 func _on_trade_pressed() -> void:
 	_close_choice()

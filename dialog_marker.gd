@@ -138,9 +138,14 @@ func _start_scout_tutorial_cutscene(elana: Node) -> void:
 	# is suspended on one of the long waits below (dialogue, waiting on the
 	# player to actually press X), same class of bug the other cutscene
 	# function here already guards against via is_instance_valid(elana).
-	while is_instance_valid(self) and is_instance_valid(elana) and not elana.is_on_floor():
+	# is_inside_tree() matters too, separately from is_instance_valid() --
+	# a node that's been removed from the tree (its get_tree() already null)
+	# can still be a perfectly valid, unfreed instance for a few frames, so
+	# is_instance_valid() alone doesn't catch it (real crash hit in practice:
+	# "Parameter data.tree is null" right out of one of these awaits).
+	while is_instance_valid(self) and is_inside_tree() and is_instance_valid(elana) and not elana.is_on_floor():
 		await get_tree().physics_frame
-	if not is_instance_valid(self):
+	if not is_instance_valid(self) or not is_inside_tree():
 		# This node (and get_tree() along with it) went away mid-wait —
 		# still clear in_cutscene explicitly rather than just returning, or
 		# whatever new context Elana ends up in inherits a stuck freeze with
@@ -150,18 +155,18 @@ func _start_scout_tutorial_cutscene(elana: Node) -> void:
 
 	HUD.show_dialogue(DialogueData.SCOUT_TUTORIAL, false)
 	await HUD.dialogue_finished
-	if not is_instance_valid(self):
+	if not is_instance_valid(self) or not is_inside_tree():
 		GameData.in_cutscene = false
 		return
 
-	# Instruction prompt — red border, no click-to-advance. Only closes once
-	# the player actually presses X and Glint starts scouting; scout_glint's
-	# input handler isn't gated by GameData.in_cutscene, so the press works
-	# normally while Elana stays frozen.
-	HUD.show_prompt("Press X to make Glint scout", elana, "scout_tutorial")
-	while is_instance_valid(self) and not GameData.glint_scouting:
+	# System tip (stone sign), no click-to-advance. Only closes once the
+	# player actually presses the scout key and Glint starts scouting;
+	# scout_glint's input handler isn't gated by GameData.in_cutscene, so the
+	# press works normally while Elana stays frozen.
+	HUD.show_prompt("Press {scout_glint} to make Glint scout", "scout_tutorial")
+	while is_instance_valid(self) and is_inside_tree() and not GameData.glint_scouting:
 		await get_tree().process_frame
-	if not is_instance_valid(self):
+	if not is_instance_valid(self) or not is_inside_tree():
 		GameData.in_cutscene = false
 		return
 	HUD.hide_prompt("scout_tutorial")
@@ -183,20 +188,24 @@ func _start_scout_tutorial_cutscene(elana: Node) -> void:
 # lands a real air dash, so nothing here needs to wait around for it.
 func _start_air_dash_tutorial_cutscene(elana: Node) -> void:
 	GameData.in_cutscene = true
-	while is_instance_valid(self) and is_instance_valid(elana) and not elana.is_on_floor():
+	# is_inside_tree() alongside is_instance_valid(self) -- same reasoning as
+	# _start_scout_tutorial_cutscene above (a node can be removed from the
+	# tree, and get_tree() go null, while still a technically-valid instance
+	# for a few frames).
+	while is_instance_valid(self) and is_inside_tree() and is_instance_valid(elana) and not elana.is_on_floor():
 		await get_tree().physics_frame
-	if not is_instance_valid(self):
+	if not is_instance_valid(self) or not is_inside_tree():
 		GameData.in_cutscene = false
 		return
 
 	HUD.show_dialogue(DialogueData.AIR_DASH_TUTORIAL, false)
 	await HUD.dialogue_finished
-	if not is_instance_valid(self):
+	if not is_instance_valid(self) or not is_inside_tree():
 		GameData.in_cutscene = false
 		return
 
 	GameData.in_cutscene = false
-	HUD.show_prompt("Press SHIFT while in air to air dash", elana, "air_dash_tutorial")
+	HUD.show_prompt("Press {sprint} while in air to air dash", "air_dash_tutorial")
 
 # Pans Elana's own camera left via Camera2D.offset (not her actual position),
 # holds briefly, then eases back to center — once that pan-back finishes,

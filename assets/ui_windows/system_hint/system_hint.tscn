@@ -1,0 +1,51 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://assets/ui_windows/system_hint/system_hint.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/system_hint/stone.png" id="2"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/system_hint/eye.png" id="3"]
+[ext_resource type="FontFile" path="res://assets/ui_windows/shared/NotoSans-SemiBold.ttf" id="4"]
+[ext_resource type="FontFile" path="res://assets/ui_windows/shared/miner_label.tres" id="5"]
+
+[node name="SystemHint" type="Control"]
+texture_filter = 1
+layout_mode = 3
+anchors_preset = 0
+mouse_filter = 2
+script = ExtResource("1")
+text_font = ExtResource("4")
+key_font = ExtResource("5")
+
+[node name="Stone" type="NinePatchRect" parent="."]
+layout_mode = 0
+offset_right = 600.0
+offset_bottom = 100.0
+mouse_filter = 2
+texture = ExtResource("2")
+patch_margin_left = 28
+patch_margin_top = 28
+patch_margin_right = 28
+patch_margin_bottom = 28
+axis_stretch_horizontal = 1
+axis_stretch_vertical = 1
+
+[node name="EyeLeft" type="TextureRect" parent="."]
+layout_mode = 0
+offset_left = 16.0
+offset_top = 40.0
+offset_right = 44.0
+offset_bottom = 64.0
+mouse_filter = 2
+texture = ExtResource("3")
+
+[node name="EyeRight" type="TextureRect" parent="."]
+layout_mode = 0
+offset_left = 552.0
+offset_top = 40.0
+offset_right = 580.0
+offset_bottom = 64.0
+mouse_filter = 2
+texture = ExtResource("3")
+
+[node name="Words" type="Control" parent="."]
+layout_mode = 0
+mouse_filter = 2

@@ -1,0 +1,17 @@
+[remap]
+
+importer="font_data_bmfont"
+type="FontFile"
+uid="uid://b7kl5bf71je6p"
+path="res://.godot/imported/title_font.fnt-18ef41f8250d443903d9cd0994f67f5d.fontdata"
+
+[deps]
+
+source_file="res://assets/ui_windows/character/title_font.fnt"
+dest_files=["res://.godot/imported/title_font.fnt-18ef41f8250d443903d9cd0994f67f5d.fontdata"]
+
+[params]
+
+fallbacks=[]
+compress=true
+scaling_mode=2

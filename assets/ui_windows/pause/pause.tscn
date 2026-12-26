@@ -1,0 +1,211 @@
+[gd_scene load_steps=24 format=3]
+
+[ext_resource type="Script" path="res://assets/ui_windows/shared/pause_view.gd" id="23_r"]
+[ext_resource type="FontFile" path="res://assets/ui_windows/shared/miner_label.tres" id="1_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/pause/window.png" id="2_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/pause/resume_normal.png" id="3_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/pause/resume_hover.png" id="4_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/pause/resume_pressed.png" id="5_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/pause/settings_normal.png" id="6_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/pause/settings_hover.png" id="7_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/pause/settings_pressed.png" id="8_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/pause/exit_to_title_normal.png" id="9_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/pause/exit_to_title_hover.png" id="10_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/pause/exit_to_title_pressed.png" id="11_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/pause/exit_to_desktop_normal.png" id="12_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/pause/exit_to_desktop_hover.png" id="13_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/pause/exit_to_desktop_pressed.png" id="14_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/pause/pointer_left.png" id="15_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/pause/pointer_right.png" id="16_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/pause/title_left.png" id="17_r"]
+[ext_resource type="FontFile" path="res://assets/ui_windows/pause/title_font.fnt" id="18_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/pause/title_right.png" id="19_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/shared/close_normal.png" id="20_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/shared/close_hover.png" id="21_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/shared/close_pressed.png" id="22_r"]
+
+[node name="Pause" type="Control"]
+texture_filter = 1
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("23_r")
+
+[node name="Dim" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color(0, 0, 0, 0.6)
+
+[node name="Window" type="TextureRect" parent="."]
+layout_mode = 0
+offset_left = 680.0
+offset_top = 256.0
+offset_right = 1240.0
+offset_bottom = 824.0
+texture = ExtResource("2_r")
+mouse_filter = 2
+
+[node name="ResumeButton" type="TextureButton" parent="."]
+layout_mode = 0
+offset_left = 752.0
+offset_top = 388.0
+offset_right = 1168.0
+offset_bottom = 464.0
+texture_normal = ExtResource("3_r")
+texture_hover = ExtResource("4_r")
+texture_pressed = ExtResource("5_r")
+
+[node name="LabelResume" type="Label" parent="."]
+layout_mode = 0
+offset_left = 790.0
+offset_top = 404.0
+offset_right = 1170.0
+offset_bottom = 444.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 0.96471, 0.89412, 1)
+theme_override_colors/font_shadow_color = Color(0.1098, 0.098039, 0.094118, 1)
+theme_override_constants/shadow_offset_x = 0
+theme_override_constants/shadow_offset_y = 4
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "RESUME"
+horizontal_alignment = 1
+
+[node name="SettingsButton" type="TextureButton" parent="."]
+layout_mode = 0
+offset_left = 752.0
+offset_top = 476.0
+offset_right = 1168.0
+offset_bottom = 552.0
+texture_normal = ExtResource("6_r")
+texture_hover = ExtResource("7_r")
+texture_pressed = ExtResource("8_r")
+
+[node name="LabelSettings" type="Label" parent="."]
+layout_mode = 0
+offset_left = 790.0
+offset_top = 492.0
+offset_right = 1170.0
+offset_bottom = 532.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 0.96471, 0.89412, 1)
+theme_override_colors/font_shadow_color = Color(0.1098, 0.098039, 0.094118, 1)
+theme_override_constants/shadow_offset_x = 0
+theme_override_constants/shadow_offset_y = 4
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "SETTINGS"
+horizontal_alignment = 1
+
+[node name="ExitToTitleButton" type="TextureButton" parent="."]
+layout_mode = 0
+offset_left = 752.0
+offset_top = 564.0
+offset_right = 1168.0
+offset_bottom = 640.0
+texture_normal = ExtResource("9_r")
+texture_hover = ExtResource("10_r")
+texture_pressed = ExtResource("11_r")
+
+[node name="LabelExitToTitle" type="Label" parent="."]
+layout_mode = 0
+offset_left = 790.0
+offset_top = 580.0
+offset_right = 1170.0
+offset_bottom = 620.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 0.96471, 0.89412, 1)
+theme_override_colors/font_shadow_color = Color(0.1098, 0.098039, 0.094118, 1)
+theme_override_constants/shadow_offset_x = 0
+theme_override_constants/shadow_offset_y = 4
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "EXIT TO TITLE"
+horizontal_alignment = 1
+
+[node name="ExitToDesktopButton" type="TextureButton" parent="."]
+layout_mode = 0
+offset_left = 752.0
+offset_top = 652.0
+offset_right = 1168.0
+offset_bottom = 728.0
+texture_normal = ExtResource("12_r")
+texture_hover = ExtResource("13_r")
+texture_pressed = ExtResource("14_r")
+
+[node name="LabelExitToDesktop" type="Label" parent="."]
+layout_mode = 0
+offset_left = 790.0
+offset_top = 668.0
+offset_right = 1170.0
+offset_bottom = 708.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 0.96471, 0.89412, 1)
+theme_override_colors/font_shadow_color = Color(0.1098, 0.098039, 0.094118, 1)
+theme_override_constants/shadow_offset_x = 0
+theme_override_constants/shadow_offset_y = 4
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "EXIT TO DESKTOP"
+horizontal_alignment = 1
+
+[node name="pointer_left" type="TextureRect" parent="."]
+layout_mode = 0
+offset_left = 716.0
+offset_top = 412.0
+offset_right = 732.0
+offset_bottom = 440.0
+texture = ExtResource("15_r")
+mouse_filter = 2
+
+[node name="pointer_right" type="TextureRect" parent="."]
+layout_mode = 0
+offset_left = 1188.0
+offset_top = 412.0
+offset_right = 1204.0
+offset_bottom = 440.0
+texture = ExtResource("16_r")
+mouse_filter = 2
+
+[node name="Title" type="HBoxContainer" parent="."]
+layout_mode = 0
+offset_left = 360.0
+offset_top = 180.0
+offset_right = 1560.0
+offset_bottom = 248.0
+mouse_filter = 2
+theme_override_constants/separation = 12
+alignment = 1
+
+[node name="Left" type="TextureRect" parent="Title"]
+layout_mode = 2
+mouse_filter = 2
+texture = ExtResource("17_r")
+stretch_mode = 2
+
+[node name="Text" type="Label" parent="Title"]
+layout_mode = 2
+theme_override_fonts/font = ExtResource("18_r")
+theme_override_font_sizes/font_size = 68
+text = "PAUSED"
+
+[node name="Right" type="TextureRect" parent="Title"]
+layout_mode = 2
+mouse_filter = 2
+texture = ExtResource("19_r")
+stretch_mode = 2
+
+[node name="CloseButton" type="TextureButton" parent="."]
+layout_mode = 0
+offset_left = 1168.0
+offset_top = 244.0
+offset_right = 1212.0
+offset_bottom = 288.0
+texture_normal = ExtResource("20_r")
+texture_hover = ExtResource("21_r")
+texture_pressed = ExtResource("22_r")

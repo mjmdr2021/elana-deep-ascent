@@ -3167,7 +3167,7 @@ func _input(event) -> void:
 				# scouting fully ends — see glint.gd's _process_scouting()).
 				if not GameData.glint_scout_return_hint_shown:
 					GameData.glint_scout_return_hint_shown = true
-					HUD.show_prompt("Press X again to return to Elana", get_node("Glint"), "scout_return_hint")
+					HUD.show_prompt("Press {scout_glint} again to return to Elana", "scout_return_hint")
 		elif not GameData.glint_scout_returning:
 			GameData.glint_scout_returning = true
 			HUD.hide_prompt("scout_return_hint")

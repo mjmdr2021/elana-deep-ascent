@@ -1505,6 +1505,11 @@ func _die() -> void:
 	GameData.mark_removed(get_tree().current_scene.scene_file_path, name)
 	GameData.gain_xp(xp_reward)
 	GameData.reset_boss_camera()
+	# Same reasoning as Broodspawner's Danger Sense trigger — the "Elemander
+	# Pads" Blessing flag (elana.gd:1870-1873, indefinite wall-stick) had a
+	# real mechanical effect but no acquisition trigger anywhere until now.
+	GameData.elemander_pads_unlocked = true
+	GameData.spawn_float_text("Elemander Pads unlocked!", global_position, Color(0.9, 0.8, 0.3))
 	queue_free()
 
 # Standard on_hit/on_elemental_hit interface, same shape hit_handler.gd's is

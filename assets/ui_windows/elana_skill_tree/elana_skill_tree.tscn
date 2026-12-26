@@ -1,0 +1,2145 @@
+[gd_scene load_steps=74 format=3]
+
+[ext_resource type="Script" path="res://assets/ui_windows/shared/skill_tree_view.gd" id="73_r"]
+[ext_resource type="FontFile" path="res://assets/ui_windows/shared/miner_label.tres" id="1_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/elana_skill_tree/window.png" id="2_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/elana_skill_tree/title_left.png" id="3_r"]
+[ext_resource type="FontFile" path="res://assets/ui_windows/elana_skill_tree/title_font.fnt" id="4_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/elana_skill_tree/title_right.png" id="5_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/shared/close_normal.png" id="6_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/shared/close_hover.png" id="7_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/shared/close_pressed.png" id="8_r"]
+[ext_resource type="Script" path="res://assets/ui_windows/elana_skill_tree/skill_links.gd" id="9_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/elana_skill_tree/frame_learned_green_ability.png" id="10_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/elana_skill_tree/icon_quick_digestion.png" id="11_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/elana_skill_tree/rank_badge.png" id="12_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/elana_skill_tree/frame_learned_green.png" id="13_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/elana_skill_tree/icon_herb_mastery.png" id="14_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/elana_skill_tree/icon_air_dash_node.png" id="15_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/elana_skill_tree/frame_learned_violet.png" id="16_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/elana_skill_tree/icon_elemental_potency.png" id="17_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/elana_skill_tree/icon_vitality.png" id="18_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/elana_skill_tree/icon_iron_body.png" id="19_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/elana_skill_tree/icon_herb_heal_plus.png" id="20_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/elana_skill_tree/icon_overheal_shield.png" id="21_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/elana_skill_tree/frame_can_learn.png" id="22_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/elana_skill_tree/icon_last_stand.png" id="23_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/elana_skill_tree/icon_fortitude.png" id="24_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/elana_skill_tree/frame_locked.png" id="25_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/elana_skill_tree/icon_elem_resist_locked.png" id="26_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/elana_skill_tree/icon_bulwark_locked.png" id="27_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/elana_skill_tree/frame_locked_ability.png" id="28_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/elana_skill_tree/icon_life_barrier_skill_locked.png" id="29_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/elana_skill_tree/frame_learned_blue.png" id="30_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/elana_skill_tree/icon_agility.png" id="31_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/elana_skill_tree/frame_learned_blue_ability.png" id="32_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/elana_skill_tree/icon_wall_jump_skill.png" id="33_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/elana_skill_tree/icon_agility_herb_speed.png" id="34_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/elana_skill_tree/icon_attack_speed_node.png" id="35_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/elana_skill_tree/frame_can_learn_ability.png" id="36_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/elana_skill_tree/icon_flash_stun_skill.png" id="37_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/elana_skill_tree/icon_phantom_blur.png" id="38_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/elana_skill_tree/icon_luminosity_plus.png" id="39_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/elana_skill_tree/icon_scouting_distance_locked.png" id="40_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/elana_skill_tree/icon_dodge_roll_skill.png" id="41_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/elana_skill_tree/icon_double_jump_skill.png" id="42_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/elana_skill_tree/icon_casting_speed.png" id="43_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/elana_skill_tree/icon_ice_potency.png" id="44_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/elana_skill_tree/icon_fire_potency.png" id="45_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/elana_skill_tree/icon_lightning_potency.png" id="46_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/elana_skill_tree/icon_double_cast_locked.png" id="47_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/elana_skill_tree/icon_freeze.png" id="48_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/elana_skill_tree/icon_burn.png" id="49_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/elana_skill_tree/icon_chain_lightning.png" id="50_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/elana_skill_tree/icon_shield_wall_skill_locked.png" id="51_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/elana_skill_tree/icon_fire_blast_skill.png" id="52_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/elana_skill_tree/icon_storm_skill_locked.png" id="53_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/elana_skill_tree/frame_learned_red.png" id="54_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/elana_skill_tree/icon_power_potency.png" id="55_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/elana_skill_tree/icon_anger_strikes.png" id="56_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/elana_skill_tree/icon_shockwave.png" id="57_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/elana_skill_tree/icon_penetration.png" id="58_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/elana_skill_tree/icon_berserker.png" id="59_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/elana_skill_tree/icon_executioner.png" id="60_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/elana_skill_tree/icon_bloodlust.png" id="61_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/elana_skill_tree/icon_blood_fury_skill_locked.png" id="62_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/elana_skill_tree/tag_life.png" id="63_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/elana_skill_tree/tag_agile.png" id="64_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/elana_skill_tree/tag_elemental.png" id="65_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/elana_skill_tree/tag_power.png" id="66_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/elana_skill_tree/selected.png" id="67_r"]
+[ext_resource type="FontFile" path="res://assets/ui_windows/shared/NotoSans-SemiBold.ttf" id="68_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/elana_skill_tree/invest_normal.png" id="69_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/elana_skill_tree/invest_hover.png" id="70_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/elana_skill_tree/invest_pressed.png" id="71_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/elana_skill_tree/invest_disabled.png" id="72_r"]
+
+[node name="ElanaSkillTree" type="Control"]
+texture_filter = 1
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("73_r")
+folder = "res://assets/ui_windows/elana_skill_tree/"
+
+[node name="Dim" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color(0, 0, 0, 0.6)
+
+[node name="Window" type="TextureRect" parent="."]
+layout_mode = 0
+offset_left = 80.0
+offset_top = 76.0
+offset_right = 1840.0
+offset_bottom = 892.0
+texture = ExtResource("2_r")
+mouse_filter = 2
+
+[node name="Title" type="HBoxContainer" parent="."]
+layout_mode = 0
+offset_left = 362.0
+offset_top = 0.0
+offset_right = 1562.0
+offset_bottom = 68.0
+mouse_filter = 2
+theme_override_constants/separation = 12
+alignment = 1
+
+[node name="Left" type="TextureRect" parent="Title"]
+layout_mode = 2
+mouse_filter = 2
+texture = ExtResource("3_r")
+stretch_mode = 2
+
+[node name="Text" type="Label" parent="Title"]
+layout_mode = 2
+theme_override_fonts/font = ExtResource("4_r")
+theme_override_font_sizes/font_size = 68
+text = "ELANA SKILL TREE"
+
+[node name="Right" type="TextureRect" parent="Title"]
+layout_mode = 2
+mouse_filter = 2
+texture = ExtResource("5_r")
+stretch_mode = 2
+
+[node name="CloseButton" type="TextureButton" parent="."]
+layout_mode = 0
+offset_left = 1764.0
+offset_top = 64.0
+offset_right = 1808.0
+offset_bottom = 108.0
+texture_normal = ExtResource("6_r")
+texture_hover = ExtResource("7_r")
+texture_pressed = ExtResource("8_r")
+
+[node name="Links" type="Control" parent="."]
+layout_mode = 0
+mouse_filter = 2
+script = ExtResource("9_r")
+
+[node name="Skills" type="Control" parent="."]
+layout_mode = 0
+mouse_filter = 2
+
+[node name="quick_digestion" type="TextureButton" parent="Skills"]
+layout_mode = 0
+offset_left = 792.0
+offset_top = 108.0
+offset_right = 896.0
+offset_bottom = 212.0
+texture_normal = ExtResource("10_r")
+metadata/branch = "green"
+metadata/ability = true
+metadata/label = "QUICK DIGESTION"
+
+[node name="Icon" type="TextureRect" parent="Skills/quick_digestion"]
+layout_mode = 0
+offset_left = 24.0
+offset_top = 24.0
+offset_right = 80.0
+offset_bottom = 80.0
+mouse_filter = 2
+texture = ExtResource("11_r")
+
+[node name="Badge" type="TextureRect" parent="Skills/quick_digestion"]
+layout_mode = 0
+offset_left = 72.0
+offset_top = 68.0
+offset_right = 96.0
+offset_bottom = 96.0
+mouse_filter = 2
+texture = ExtResource("12_r")
+visible = true
+
+[node name="Rank" type="Label" parent="Skills/quick_digestion/Badge"]
+layout_mode = 0
+offset_left = 4.0
+offset_top = -8.0
+offset_right = 20.0
+offset_bottom = 32.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.92549, 0.85098, 0.68235, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "1"
+
+[node name="herb_mastery" type="TextureButton" parent="Skills"]
+layout_mode = 0
+offset_left = 908.0
+offset_top = 108.0
+offset_right = 1012.0
+offset_bottom = 212.0
+texture_normal = ExtResource("13_r")
+metadata/branch = "green"
+metadata/ability = false
+metadata/label = "HERB MASTERY"
+
+[node name="Icon" type="TextureRect" parent="Skills/herb_mastery"]
+layout_mode = 0
+offset_left = 24.0
+offset_top = 24.0
+offset_right = 80.0
+offset_bottom = 80.0
+mouse_filter = 2
+texture = ExtResource("14_r")
+
+[node name="Badge" type="TextureRect" parent="Skills/herb_mastery"]
+layout_mode = 0
+offset_left = 64.0
+offset_top = 60.0
+offset_right = 88.0
+offset_bottom = 88.0
+mouse_filter = 2
+texture = ExtResource("12_r")
+visible = true
+
+[node name="Rank" type="Label" parent="Skills/herb_mastery/Badge"]
+layout_mode = 0
+offset_left = 4.0
+offset_top = -8.0
+offset_right = 20.0
+offset_bottom = 32.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.94118, 0.78431, 0.40784, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "5"
+
+[node name="air_dash_node" type="TextureButton" parent="Skills"]
+layout_mode = 0
+offset_left = 1024.0
+offset_top = 108.0
+offset_right = 1128.0
+offset_bottom = 212.0
+texture_normal = ExtResource("10_r")
+metadata/branch = "green"
+metadata/ability = true
+metadata/label = "AIR DASH"
+
+[node name="Icon" type="TextureRect" parent="Skills/air_dash_node"]
+layout_mode = 0
+offset_left = 24.0
+offset_top = 24.0
+offset_right = 80.0
+offset_bottom = 80.0
+mouse_filter = 2
+texture = ExtResource("15_r")
+
+[node name="Badge" type="TextureRect" parent="Skills/air_dash_node"]
+layout_mode = 0
+offset_left = 72.0
+offset_top = 68.0
+offset_right = 96.0
+offset_bottom = 96.0
+mouse_filter = 2
+texture = ExtResource("12_r")
+visible = true
+
+[node name="Rank" type="Label" parent="Skills/air_dash_node/Badge"]
+layout_mode = 0
+offset_left = 4.0
+offset_top = -8.0
+offset_right = 20.0
+offset_bottom = 32.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.92549, 0.85098, 0.68235, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "1"
+
+[node name="elemental_potency" type="TextureButton" parent="Skills"]
+layout_mode = 0
+offset_left = 1100.0
+offset_top = 256.0
+offset_right = 1204.0
+offset_bottom = 360.0
+texture_normal = ExtResource("16_r")
+metadata/branch = "violet"
+metadata/ability = false
+metadata/label = "ELEMENTAL POTENCY"
+
+[node name="Icon" type="TextureRect" parent="Skills/elemental_potency"]
+layout_mode = 0
+offset_left = 24.0
+offset_top = 24.0
+offset_right = 80.0
+offset_bottom = 80.0
+mouse_filter = 2
+texture = ExtResource("17_r")
+
+[node name="Badge" type="TextureRect" parent="Skills/elemental_potency"]
+layout_mode = 0
+offset_left = 64.0
+offset_top = 60.0
+offset_right = 88.0
+offset_bottom = 88.0
+mouse_filter = 2
+texture = ExtResource("12_r")
+visible = true
+
+[node name="Rank" type="Label" parent="Skills/elemental_potency/Badge"]
+layout_mode = 0
+offset_left = 4.0
+offset_top = -8.0
+offset_right = 20.0
+offset_bottom = 32.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.92549, 0.85098, 0.68235, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "3"
+
+[node name="vitality" type="TextureButton" parent="Skills"]
+layout_mode = 0
+offset_left = 164.0
+offset_top = 256.0
+offset_right = 268.0
+offset_bottom = 360.0
+texture_normal = ExtResource("13_r")
+metadata/branch = "green"
+metadata/ability = false
+metadata/label = "VITALITY"
+
+[node name="Icon" type="TextureRect" parent="Skills/vitality"]
+layout_mode = 0
+offset_left = 24.0
+offset_top = 24.0
+offset_right = 80.0
+offset_bottom = 80.0
+mouse_filter = 2
+texture = ExtResource("18_r")
+
+[node name="Badge" type="TextureRect" parent="Skills/vitality"]
+layout_mode = 0
+offset_left = 64.0
+offset_top = 60.0
+offset_right = 88.0
+offset_bottom = 88.0
+mouse_filter = 2
+texture = ExtResource("12_r")
+visible = true
+
+[node name="Rank" type="Label" parent="Skills/vitality/Badge"]
+layout_mode = 0
+offset_left = 4.0
+offset_top = -8.0
+offset_right = 20.0
+offset_bottom = 32.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.94118, 0.78431, 0.40784, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "5"
+
+[node name="iron_body" type="TextureButton" parent="Skills"]
+layout_mode = 0
+offset_left = 276.0
+offset_top = 256.0
+offset_right = 380.0
+offset_bottom = 360.0
+texture_normal = ExtResource("13_r")
+metadata/branch = "green"
+metadata/ability = false
+metadata/label = "IRON BODY"
+
+[node name="Icon" type="TextureRect" parent="Skills/iron_body"]
+layout_mode = 0
+offset_left = 24.0
+offset_top = 24.0
+offset_right = 80.0
+offset_bottom = 80.0
+mouse_filter = 2
+texture = ExtResource("19_r")
+
+[node name="Badge" type="TextureRect" parent="Skills/iron_body"]
+layout_mode = 0
+offset_left = 64.0
+offset_top = 60.0
+offset_right = 88.0
+offset_bottom = 88.0
+mouse_filter = 2
+texture = ExtResource("12_r")
+visible = true
+
+[node name="Rank" type="Label" parent="Skills/iron_body/Badge"]
+layout_mode = 0
+offset_left = 4.0
+offset_top = -8.0
+offset_right = 20.0
+offset_bottom = 32.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.92549, 0.85098, 0.68235, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "2"
+
+[node name="herb_heal_plus" type="TextureButton" parent="Skills"]
+layout_mode = 0
+offset_left = 164.0
+offset_top = 360.0
+offset_right = 268.0
+offset_bottom = 464.0
+texture_normal = ExtResource("13_r")
+metadata/branch = "green"
+metadata/ability = false
+metadata/label = "HERB HEAL+"
+
+[node name="Icon" type="TextureRect" parent="Skills/herb_heal_plus"]
+layout_mode = 0
+offset_left = 24.0
+offset_top = 24.0
+offset_right = 80.0
+offset_bottom = 80.0
+mouse_filter = 2
+texture = ExtResource("20_r")
+
+[node name="Badge" type="TextureRect" parent="Skills/herb_heal_plus"]
+layout_mode = 0
+offset_left = 64.0
+offset_top = 60.0
+offset_right = 88.0
+offset_bottom = 88.0
+mouse_filter = 2
+texture = ExtResource("12_r")
+visible = true
+
+[node name="Rank" type="Label" parent="Skills/herb_heal_plus/Badge"]
+layout_mode = 0
+offset_left = 4.0
+offset_top = -8.0
+offset_right = 20.0
+offset_bottom = 32.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.92549, 0.85098, 0.68235, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "3"
+
+[node name="overheal_shield" type="TextureButton" parent="Skills"]
+layout_mode = 0
+offset_left = 276.0
+offset_top = 360.0
+offset_right = 380.0
+offset_bottom = 464.0
+texture_normal = ExtResource("13_r")
+metadata/branch = "green"
+metadata/ability = false
+metadata/label = "OVERHEAL SHIELD"
+
+[node name="Icon" type="TextureRect" parent="Skills/overheal_shield"]
+layout_mode = 0
+offset_left = 24.0
+offset_top = 24.0
+offset_right = 80.0
+offset_bottom = 80.0
+mouse_filter = 2
+texture = ExtResource("21_r")
+
+[node name="Badge" type="TextureRect" parent="Skills/overheal_shield"]
+layout_mode = 0
+offset_left = 64.0
+offset_top = 60.0
+offset_right = 88.0
+offset_bottom = 88.0
+mouse_filter = 2
+texture = ExtResource("12_r")
+visible = true
+
+[node name="Rank" type="Label" parent="Skills/overheal_shield/Badge"]
+layout_mode = 0
+offset_left = 4.0
+offset_top = -8.0
+offset_right = 20.0
+offset_bottom = 32.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.92549, 0.85098, 0.68235, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "1"
+
+[node name="last_stand" type="TextureButton" parent="Skills"]
+layout_mode = 0
+offset_left = 388.0
+offset_top = 360.0
+offset_right = 492.0
+offset_bottom = 464.0
+texture_normal = ExtResource("22_r")
+metadata/branch = "green"
+metadata/ability = false
+metadata/label = "LAST STAND"
+
+[node name="Icon" type="TextureRect" parent="Skills/last_stand"]
+layout_mode = 0
+offset_left = 24.0
+offset_top = 24.0
+offset_right = 80.0
+offset_bottom = 80.0
+mouse_filter = 2
+texture = ExtResource("23_r")
+
+[node name="Badge" type="TextureRect" parent="Skills/last_stand"]
+layout_mode = 0
+offset_left = 64.0
+offset_top = 60.0
+offset_right = 88.0
+offset_bottom = 88.0
+mouse_filter = 2
+texture = ExtResource("12_r")
+visible = false
+
+[node name="Rank" type="Label" parent="Skills/last_stand/Badge"]
+layout_mode = 0
+offset_left = 4.0
+offset_top = -8.0
+offset_right = 20.0
+offset_bottom = 32.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.92549, 0.85098, 0.68235, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = ""
+
+[node name="fortitude" type="TextureButton" parent="Skills"]
+layout_mode = 0
+offset_left = 164.0
+offset_top = 464.0
+offset_right = 268.0
+offset_bottom = 568.0
+texture_normal = ExtResource("22_r")
+metadata/branch = "green"
+metadata/ability = false
+metadata/label = "FORTITUDE"
+
+[node name="Icon" type="TextureRect" parent="Skills/fortitude"]
+layout_mode = 0
+offset_left = 24.0
+offset_top = 24.0
+offset_right = 80.0
+offset_bottom = 80.0
+mouse_filter = 2
+texture = ExtResource("24_r")
+
+[node name="Badge" type="TextureRect" parent="Skills/fortitude"]
+layout_mode = 0
+offset_left = 64.0
+offset_top = 60.0
+offset_right = 88.0
+offset_bottom = 88.0
+mouse_filter = 2
+texture = ExtResource("12_r")
+visible = false
+
+[node name="Rank" type="Label" parent="Skills/fortitude/Badge"]
+layout_mode = 0
+offset_left = 4.0
+offset_top = -8.0
+offset_right = 20.0
+offset_bottom = 32.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.92549, 0.85098, 0.68235, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = ""
+
+[node name="elem_resist" type="TextureButton" parent="Skills"]
+layout_mode = 0
+offset_left = 276.0
+offset_top = 464.0
+offset_right = 380.0
+offset_bottom = 568.0
+texture_normal = ExtResource("25_r")
+metadata/branch = "green"
+metadata/ability = false
+metadata/label = "ELEM RESIST"
+
+[node name="Icon" type="TextureRect" parent="Skills/elem_resist"]
+layout_mode = 0
+offset_left = 24.0
+offset_top = 24.0
+offset_right = 80.0
+offset_bottom = 80.0
+mouse_filter = 2
+texture = ExtResource("26_r")
+
+[node name="Badge" type="TextureRect" parent="Skills/elem_resist"]
+layout_mode = 0
+offset_left = 64.0
+offset_top = 60.0
+offset_right = 88.0
+offset_bottom = 88.0
+mouse_filter = 2
+texture = ExtResource("12_r")
+visible = false
+
+[node name="Rank" type="Label" parent="Skills/elem_resist/Badge"]
+layout_mode = 0
+offset_left = 4.0
+offset_top = -8.0
+offset_right = 20.0
+offset_bottom = 32.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.92549, 0.85098, 0.68235, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = ""
+
+[node name="bulwark" type="TextureButton" parent="Skills"]
+layout_mode = 0
+offset_left = 388.0
+offset_top = 464.0
+offset_right = 492.0
+offset_bottom = 568.0
+texture_normal = ExtResource("25_r")
+metadata/branch = "green"
+metadata/ability = false
+metadata/label = "BULWARK"
+
+[node name="Icon" type="TextureRect" parent="Skills/bulwark"]
+layout_mode = 0
+offset_left = 24.0
+offset_top = 24.0
+offset_right = 80.0
+offset_bottom = 80.0
+mouse_filter = 2
+texture = ExtResource("27_r")
+
+[node name="Badge" type="TextureRect" parent="Skills/bulwark"]
+layout_mode = 0
+offset_left = 64.0
+offset_top = 60.0
+offset_right = 88.0
+offset_bottom = 88.0
+mouse_filter = 2
+texture = ExtResource("12_r")
+visible = false
+
+[node name="Rank" type="Label" parent="Skills/bulwark/Badge"]
+layout_mode = 0
+offset_left = 4.0
+offset_top = -8.0
+offset_right = 20.0
+offset_bottom = 32.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.92549, 0.85098, 0.68235, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = ""
+
+[node name="life_barrier_skill" type="TextureButton" parent="Skills"]
+layout_mode = 0
+offset_left = 164.0
+offset_top = 564.0
+offset_right = 268.0
+offset_bottom = 668.0
+texture_normal = ExtResource("28_r")
+metadata/branch = "green"
+metadata/ability = true
+metadata/label = "LIFE BARRIER"
+
+[node name="Icon" type="TextureRect" parent="Skills/life_barrier_skill"]
+layout_mode = 0
+offset_left = 24.0
+offset_top = 24.0
+offset_right = 80.0
+offset_bottom = 80.0
+mouse_filter = 2
+texture = ExtResource("29_r")
+
+[node name="Badge" type="TextureRect" parent="Skills/life_barrier_skill"]
+layout_mode = 0
+offset_left = 72.0
+offset_top = 68.0
+offset_right = 96.0
+offset_bottom = 96.0
+mouse_filter = 2
+texture = ExtResource("12_r")
+visible = false
+
+[node name="Rank" type="Label" parent="Skills/life_barrier_skill/Badge"]
+layout_mode = 0
+offset_left = 4.0
+offset_top = -8.0
+offset_right = 20.0
+offset_bottom = 32.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.92549, 0.85098, 0.68235, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = ""
+
+[node name="agility" type="TextureButton" parent="Skills"]
+layout_mode = 0
+offset_left = 548.0
+offset_top = 256.0
+offset_right = 652.0
+offset_bottom = 360.0
+texture_normal = ExtResource("30_r")
+metadata/branch = "blue"
+metadata/ability = false
+metadata/label = "AGILITY"
+
+[node name="Icon" type="TextureRect" parent="Skills/agility"]
+layout_mode = 0
+offset_left = 24.0
+offset_top = 24.0
+offset_right = 80.0
+offset_bottom = 80.0
+mouse_filter = 2
+texture = ExtResource("31_r")
+
+[node name="Badge" type="TextureRect" parent="Skills/agility"]
+layout_mode = 0
+offset_left = 64.0
+offset_top = 60.0
+offset_right = 88.0
+offset_bottom = 88.0
+mouse_filter = 2
+texture = ExtResource("12_r")
+visible = true
+
+[node name="Rank" type="Label" parent="Skills/agility/Badge"]
+layout_mode = 0
+offset_left = 4.0
+offset_top = -8.0
+offset_right = 20.0
+offset_bottom = 32.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.92549, 0.85098, 0.68235, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "4"
+
+[node name="wall_jump_skill" type="TextureButton" parent="Skills"]
+layout_mode = 0
+offset_left = 660.0
+offset_top = 256.0
+offset_right = 764.0
+offset_bottom = 360.0
+texture_normal = ExtResource("32_r")
+metadata/branch = "blue"
+metadata/ability = true
+metadata/label = "WALL JUMP"
+
+[node name="Icon" type="TextureRect" parent="Skills/wall_jump_skill"]
+layout_mode = 0
+offset_left = 24.0
+offset_top = 24.0
+offset_right = 80.0
+offset_bottom = 80.0
+mouse_filter = 2
+texture = ExtResource("33_r")
+
+[node name="Badge" type="TextureRect" parent="Skills/wall_jump_skill"]
+layout_mode = 0
+offset_left = 72.0
+offset_top = 68.0
+offset_right = 96.0
+offset_bottom = 96.0
+mouse_filter = 2
+texture = ExtResource("12_r")
+visible = true
+
+[node name="Rank" type="Label" parent="Skills/wall_jump_skill/Badge"]
+layout_mode = 0
+offset_left = 4.0
+offset_top = -8.0
+offset_right = 20.0
+offset_bottom = 32.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.92549, 0.85098, 0.68235, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "1"
+
+[node name="agility_herb_speed" type="TextureButton" parent="Skills"]
+layout_mode = 0
+offset_left = 548.0
+offset_top = 360.0
+offset_right = 652.0
+offset_bottom = 464.0
+texture_normal = ExtResource("30_r")
+metadata/branch = "blue"
+metadata/ability = false
+metadata/label = "AGILITY HERB+"
+
+[node name="Icon" type="TextureRect" parent="Skills/agility_herb_speed"]
+layout_mode = 0
+offset_left = 24.0
+offset_top = 24.0
+offset_right = 80.0
+offset_bottom = 80.0
+mouse_filter = 2
+texture = ExtResource("34_r")
+
+[node name="Badge" type="TextureRect" parent="Skills/agility_herb_speed"]
+layout_mode = 0
+offset_left = 64.0
+offset_top = 60.0
+offset_right = 88.0
+offset_bottom = 88.0
+mouse_filter = 2
+texture = ExtResource("12_r")
+visible = true
+
+[node name="Rank" type="Label" parent="Skills/agility_herb_speed/Badge"]
+layout_mode = 0
+offset_left = 4.0
+offset_top = -8.0
+offset_right = 20.0
+offset_bottom = 32.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.92549, 0.85098, 0.68235, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "2"
+
+[node name="attack_speed_node" type="TextureButton" parent="Skills"]
+layout_mode = 0
+offset_left = 660.0
+offset_top = 360.0
+offset_right = 764.0
+offset_bottom = 464.0
+texture_normal = ExtResource("30_r")
+metadata/branch = "blue"
+metadata/ability = false
+metadata/label = "ATTACK SPEED"
+
+[node name="Icon" type="TextureRect" parent="Skills/attack_speed_node"]
+layout_mode = 0
+offset_left = 24.0
+offset_top = 24.0
+offset_right = 80.0
+offset_bottom = 80.0
+mouse_filter = 2
+texture = ExtResource("35_r")
+
+[node name="Badge" type="TextureRect" parent="Skills/attack_speed_node"]
+layout_mode = 0
+offset_left = 64.0
+offset_top = 60.0
+offset_right = 88.0
+offset_bottom = 88.0
+mouse_filter = 2
+texture = ExtResource("12_r")
+visible = true
+
+[node name="Rank" type="Label" parent="Skills/attack_speed_node/Badge"]
+layout_mode = 0
+offset_left = 4.0
+offset_top = -8.0
+offset_right = 20.0
+offset_bottom = 32.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.92549, 0.85098, 0.68235, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "3"
+
+[node name="flash_stun_skill" type="TextureButton" parent="Skills"]
+layout_mode = 0
+offset_left = 772.0
+offset_top = 360.0
+offset_right = 876.0
+offset_bottom = 464.0
+texture_normal = ExtResource("36_r")
+metadata/branch = "blue"
+metadata/ability = true
+metadata/label = "FLASH STUN"
+
+[node name="Icon" type="TextureRect" parent="Skills/flash_stun_skill"]
+layout_mode = 0
+offset_left = 24.0
+offset_top = 24.0
+offset_right = 80.0
+offset_bottom = 80.0
+mouse_filter = 2
+texture = ExtResource("37_r")
+
+[node name="Badge" type="TextureRect" parent="Skills/flash_stun_skill"]
+layout_mode = 0
+offset_left = 72.0
+offset_top = 68.0
+offset_right = 96.0
+offset_bottom = 96.0
+mouse_filter = 2
+texture = ExtResource("12_r")
+visible = false
+
+[node name="Rank" type="Label" parent="Skills/flash_stun_skill/Badge"]
+layout_mode = 0
+offset_left = 4.0
+offset_top = -8.0
+offset_right = 20.0
+offset_bottom = 32.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.92549, 0.85098, 0.68235, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = ""
+
+[node name="phantom_blur" type="TextureButton" parent="Skills"]
+layout_mode = 0
+offset_left = 548.0
+offset_top = 464.0
+offset_right = 652.0
+offset_bottom = 568.0
+texture_normal = ExtResource("30_r")
+metadata/branch = "blue"
+metadata/ability = false
+metadata/label = "PHANTOM BLUR"
+
+[node name="Icon" type="TextureRect" parent="Skills/phantom_blur"]
+layout_mode = 0
+offset_left = 24.0
+offset_top = 24.0
+offset_right = 80.0
+offset_bottom = 80.0
+mouse_filter = 2
+texture = ExtResource("38_r")
+
+[node name="Badge" type="TextureRect" parent="Skills/phantom_blur"]
+layout_mode = 0
+offset_left = 64.0
+offset_top = 60.0
+offset_right = 88.0
+offset_bottom = 88.0
+mouse_filter = 2
+texture = ExtResource("12_r")
+visible = true
+
+[node name="Rank" type="Label" parent="Skills/phantom_blur/Badge"]
+layout_mode = 0
+offset_left = 4.0
+offset_top = -8.0
+offset_right = 20.0
+offset_bottom = 32.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.92549, 0.85098, 0.68235, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "1"
+
+[node name="luminosity_plus" type="TextureButton" parent="Skills"]
+layout_mode = 0
+offset_left = 660.0
+offset_top = 464.0
+offset_right = 764.0
+offset_bottom = 568.0
+texture_normal = ExtResource("22_r")
+metadata/branch = "blue"
+metadata/ability = false
+metadata/label = "LUMINOSITY+"
+
+[node name="Icon" type="TextureRect" parent="Skills/luminosity_plus"]
+layout_mode = 0
+offset_left = 24.0
+offset_top = 24.0
+offset_right = 80.0
+offset_bottom = 80.0
+mouse_filter = 2
+texture = ExtResource("39_r")
+
+[node name="Badge" type="TextureRect" parent="Skills/luminosity_plus"]
+layout_mode = 0
+offset_left = 64.0
+offset_top = 60.0
+offset_right = 88.0
+offset_bottom = 88.0
+mouse_filter = 2
+texture = ExtResource("12_r")
+visible = false
+
+[node name="Rank" type="Label" parent="Skills/luminosity_plus/Badge"]
+layout_mode = 0
+offset_left = 4.0
+offset_top = -8.0
+offset_right = 20.0
+offset_bottom = 32.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.92549, 0.85098, 0.68235, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = ""
+
+[node name="scouting_distance" type="TextureButton" parent="Skills"]
+layout_mode = 0
+offset_left = 772.0
+offset_top = 464.0
+offset_right = 876.0
+offset_bottom = 568.0
+texture_normal = ExtResource("25_r")
+metadata/branch = "blue"
+metadata/ability = false
+metadata/label = "SCOUTING DISTANCE"
+
+[node name="Icon" type="TextureRect" parent="Skills/scouting_distance"]
+layout_mode = 0
+offset_left = 24.0
+offset_top = 24.0
+offset_right = 80.0
+offset_bottom = 80.0
+mouse_filter = 2
+texture = ExtResource("40_r")
+
+[node name="Badge" type="TextureRect" parent="Skills/scouting_distance"]
+layout_mode = 0
+offset_left = 64.0
+offset_top = 60.0
+offset_right = 88.0
+offset_bottom = 88.0
+mouse_filter = 2
+texture = ExtResource("12_r")
+visible = false
+
+[node name="Rank" type="Label" parent="Skills/scouting_distance/Badge"]
+layout_mode = 0
+offset_left = 4.0
+offset_top = -8.0
+offset_right = 20.0
+offset_bottom = 32.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.92549, 0.85098, 0.68235, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = ""
+
+[node name="dodge_roll_skill" type="TextureButton" parent="Skills"]
+layout_mode = 0
+offset_left = 548.0
+offset_top = 564.0
+offset_right = 652.0
+offset_bottom = 668.0
+texture_normal = ExtResource("36_r")
+metadata/branch = "blue"
+metadata/ability = true
+metadata/label = "DODGE ROLL"
+
+[node name="Icon" type="TextureRect" parent="Skills/dodge_roll_skill"]
+layout_mode = 0
+offset_left = 24.0
+offset_top = 24.0
+offset_right = 80.0
+offset_bottom = 80.0
+mouse_filter = 2
+texture = ExtResource("41_r")
+
+[node name="Badge" type="TextureRect" parent="Skills/dodge_roll_skill"]
+layout_mode = 0
+offset_left = 72.0
+offset_top = 68.0
+offset_right = 96.0
+offset_bottom = 96.0
+mouse_filter = 2
+texture = ExtResource("12_r")
+visible = false
+
+[node name="Rank" type="Label" parent="Skills/dodge_roll_skill/Badge"]
+layout_mode = 0
+offset_left = 4.0
+offset_top = -8.0
+offset_right = 20.0
+offset_bottom = 32.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.92549, 0.85098, 0.68235, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = ""
+
+[node name="double_jump_skill" type="TextureButton" parent="Skills"]
+layout_mode = 0
+offset_left = 660.0
+offset_top = 564.0
+offset_right = 764.0
+offset_bottom = 668.0
+texture_normal = ExtResource("36_r")
+metadata/branch = "blue"
+metadata/ability = true
+metadata/label = "DOUBLE JUMP"
+
+[node name="Icon" type="TextureRect" parent="Skills/double_jump_skill"]
+layout_mode = 0
+offset_left = 24.0
+offset_top = 24.0
+offset_right = 80.0
+offset_bottom = 80.0
+mouse_filter = 2
+texture = ExtResource("42_r")
+
+[node name="Badge" type="TextureRect" parent="Skills/double_jump_skill"]
+layout_mode = 0
+offset_left = 72.0
+offset_top = 68.0
+offset_right = 96.0
+offset_bottom = 96.0
+mouse_filter = 2
+texture = ExtResource("12_r")
+visible = false
+
+[node name="Rank" type="Label" parent="Skills/double_jump_skill/Badge"]
+layout_mode = 0
+offset_left = 4.0
+offset_top = -8.0
+offset_right = 20.0
+offset_bottom = 32.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.92549, 0.85098, 0.68235, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = ""
+
+[node name="casting_speed" type="TextureButton" parent="Skills"]
+layout_mode = 0
+offset_left = 932.0
+offset_top = 360.0
+offset_right = 1036.0
+offset_bottom = 464.0
+texture_normal = ExtResource("22_r")
+metadata/branch = "violet"
+metadata/ability = false
+metadata/label = "CASTING SPEED"
+
+[node name="Icon" type="TextureRect" parent="Skills/casting_speed"]
+layout_mode = 0
+offset_left = 24.0
+offset_top = 24.0
+offset_right = 80.0
+offset_bottom = 80.0
+mouse_filter = 2
+texture = ExtResource("43_r")
+
+[node name="Badge" type="TextureRect" parent="Skills/casting_speed"]
+layout_mode = 0
+offset_left = 64.0
+offset_top = 60.0
+offset_right = 88.0
+offset_bottom = 88.0
+mouse_filter = 2
+texture = ExtResource("12_r")
+visible = false
+
+[node name="Rank" type="Label" parent="Skills/casting_speed/Badge"]
+layout_mode = 0
+offset_left = 4.0
+offset_top = -8.0
+offset_right = 20.0
+offset_bottom = 32.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.92549, 0.85098, 0.68235, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = ""
+
+[node name="ice_potency" type="TextureButton" parent="Skills"]
+layout_mode = 0
+offset_left = 1044.0
+offset_top = 360.0
+offset_right = 1148.0
+offset_bottom = 464.0
+texture_normal = ExtResource("16_r")
+metadata/branch = "violet"
+metadata/ability = false
+metadata/label = "ICE POTENCY"
+
+[node name="Icon" type="TextureRect" parent="Skills/ice_potency"]
+layout_mode = 0
+offset_left = 24.0
+offset_top = 24.0
+offset_right = 80.0
+offset_bottom = 80.0
+mouse_filter = 2
+texture = ExtResource("44_r")
+
+[node name="Badge" type="TextureRect" parent="Skills/ice_potency"]
+layout_mode = 0
+offset_left = 64.0
+offset_top = 60.0
+offset_right = 88.0
+offset_bottom = 88.0
+mouse_filter = 2
+texture = ExtResource("12_r")
+visible = true
+
+[node name="Rank" type="Label" parent="Skills/ice_potency/Badge"]
+layout_mode = 0
+offset_left = 4.0
+offset_top = -8.0
+offset_right = 20.0
+offset_bottom = 32.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.92549, 0.85098, 0.68235, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "1"
+
+[node name="fire_potency" type="TextureButton" parent="Skills"]
+layout_mode = 0
+offset_left = 1156.0
+offset_top = 360.0
+offset_right = 1260.0
+offset_bottom = 464.0
+texture_normal = ExtResource("16_r")
+metadata/branch = "violet"
+metadata/ability = false
+metadata/label = "FIRE POTENCY"
+
+[node name="Icon" type="TextureRect" parent="Skills/fire_potency"]
+layout_mode = 0
+offset_left = 24.0
+offset_top = 24.0
+offset_right = 80.0
+offset_bottom = 80.0
+mouse_filter = 2
+texture = ExtResource("45_r")
+
+[node name="Badge" type="TextureRect" parent="Skills/fire_potency"]
+layout_mode = 0
+offset_left = 64.0
+offset_top = 60.0
+offset_right = 88.0
+offset_bottom = 88.0
+mouse_filter = 2
+texture = ExtResource("12_r")
+visible = true
+
+[node name="Rank" type="Label" parent="Skills/fire_potency/Badge"]
+layout_mode = 0
+offset_left = 4.0
+offset_top = -8.0
+offset_right = 20.0
+offset_bottom = 32.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.92549, 0.85098, 0.68235, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "2"
+
+[node name="lightning_potency" type="TextureButton" parent="Skills"]
+layout_mode = 0
+offset_left = 1268.0
+offset_top = 360.0
+offset_right = 1372.0
+offset_bottom = 464.0
+texture_normal = ExtResource("16_r")
+metadata/branch = "violet"
+metadata/ability = false
+metadata/label = "LIGHTNING POTENCY"
+
+[node name="Icon" type="TextureRect" parent="Skills/lightning_potency"]
+layout_mode = 0
+offset_left = 24.0
+offset_top = 24.0
+offset_right = 80.0
+offset_bottom = 80.0
+mouse_filter = 2
+texture = ExtResource("46_r")
+
+[node name="Badge" type="TextureRect" parent="Skills/lightning_potency"]
+layout_mode = 0
+offset_left = 64.0
+offset_top = 60.0
+offset_right = 88.0
+offset_bottom = 88.0
+mouse_filter = 2
+texture = ExtResource("12_r")
+visible = true
+
+[node name="Rank" type="Label" parent="Skills/lightning_potency/Badge"]
+layout_mode = 0
+offset_left = 4.0
+offset_top = -8.0
+offset_right = 20.0
+offset_bottom = 32.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.92549, 0.85098, 0.68235, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "3"
+
+[node name="double_cast" type="TextureButton" parent="Skills"]
+layout_mode = 0
+offset_left = 932.0
+offset_top = 464.0
+offset_right = 1036.0
+offset_bottom = 568.0
+texture_normal = ExtResource("25_r")
+metadata/branch = "violet"
+metadata/ability = false
+metadata/label = "DOUBLE CAST"
+
+[node name="Icon" type="TextureRect" parent="Skills/double_cast"]
+layout_mode = 0
+offset_left = 24.0
+offset_top = 24.0
+offset_right = 80.0
+offset_bottom = 80.0
+mouse_filter = 2
+texture = ExtResource("47_r")
+
+[node name="Badge" type="TextureRect" parent="Skills/double_cast"]
+layout_mode = 0
+offset_left = 64.0
+offset_top = 60.0
+offset_right = 88.0
+offset_bottom = 88.0
+mouse_filter = 2
+texture = ExtResource("12_r")
+visible = false
+
+[node name="Rank" type="Label" parent="Skills/double_cast/Badge"]
+layout_mode = 0
+offset_left = 4.0
+offset_top = -8.0
+offset_right = 20.0
+offset_bottom = 32.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.92549, 0.85098, 0.68235, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = ""
+
+[node name="freeze" type="TextureButton" parent="Skills"]
+layout_mode = 0
+offset_left = 1044.0
+offset_top = 464.0
+offset_right = 1148.0
+offset_bottom = 568.0
+texture_normal = ExtResource("22_r")
+metadata/branch = "violet"
+metadata/ability = false
+metadata/label = "FREEZE"
+
+[node name="Icon" type="TextureRect" parent="Skills/freeze"]
+layout_mode = 0
+offset_left = 24.0
+offset_top = 24.0
+offset_right = 80.0
+offset_bottom = 80.0
+mouse_filter = 2
+texture = ExtResource("48_r")
+
+[node name="Badge" type="TextureRect" parent="Skills/freeze"]
+layout_mode = 0
+offset_left = 64.0
+offset_top = 60.0
+offset_right = 88.0
+offset_bottom = 88.0
+mouse_filter = 2
+texture = ExtResource("12_r")
+visible = false
+
+[node name="Rank" type="Label" parent="Skills/freeze/Badge"]
+layout_mode = 0
+offset_left = 4.0
+offset_top = -8.0
+offset_right = 20.0
+offset_bottom = 32.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.92549, 0.85098, 0.68235, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = ""
+
+[node name="burn" type="TextureButton" parent="Skills"]
+layout_mode = 0
+offset_left = 1156.0
+offset_top = 464.0
+offset_right = 1260.0
+offset_bottom = 568.0
+texture_normal = ExtResource("16_r")
+metadata/branch = "violet"
+metadata/ability = false
+metadata/label = "BURN"
+
+[node name="Icon" type="TextureRect" parent="Skills/burn"]
+layout_mode = 0
+offset_left = 24.0
+offset_top = 24.0
+offset_right = 80.0
+offset_bottom = 80.0
+mouse_filter = 2
+texture = ExtResource("49_r")
+
+[node name="Badge" type="TextureRect" parent="Skills/burn"]
+layout_mode = 0
+offset_left = 64.0
+offset_top = 60.0
+offset_right = 88.0
+offset_bottom = 88.0
+mouse_filter = 2
+texture = ExtResource("12_r")
+visible = true
+
+[node name="Rank" type="Label" parent="Skills/burn/Badge"]
+layout_mode = 0
+offset_left = 4.0
+offset_top = -8.0
+offset_right = 20.0
+offset_bottom = 32.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.92549, 0.85098, 0.68235, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "1"
+
+[node name="chain_lightning" type="TextureButton" parent="Skills"]
+layout_mode = 0
+offset_left = 1268.0
+offset_top = 464.0
+offset_right = 1372.0
+offset_bottom = 568.0
+texture_normal = ExtResource("22_r")
+metadata/branch = "violet"
+metadata/ability = false
+metadata/label = "CHAIN LIGHTNING"
+
+[node name="Icon" type="TextureRect" parent="Skills/chain_lightning"]
+layout_mode = 0
+offset_left = 24.0
+offset_top = 24.0
+offset_right = 80.0
+offset_bottom = 80.0
+mouse_filter = 2
+texture = ExtResource("50_r")
+
+[node name="Badge" type="TextureRect" parent="Skills/chain_lightning"]
+layout_mode = 0
+offset_left = 64.0
+offset_top = 60.0
+offset_right = 88.0
+offset_bottom = 88.0
+mouse_filter = 2
+texture = ExtResource("12_r")
+visible = false
+
+[node name="Rank" type="Label" parent="Skills/chain_lightning/Badge"]
+layout_mode = 0
+offset_left = 4.0
+offset_top = -8.0
+offset_right = 20.0
+offset_bottom = 32.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.92549, 0.85098, 0.68235, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = ""
+
+[node name="shield_wall_skill" type="TextureButton" parent="Skills"]
+layout_mode = 0
+offset_left = 1044.0
+offset_top = 564.0
+offset_right = 1148.0
+offset_bottom = 668.0
+texture_normal = ExtResource("28_r")
+metadata/branch = "violet"
+metadata/ability = true
+metadata/label = "SHIELD WALL"
+
+[node name="Icon" type="TextureRect" parent="Skills/shield_wall_skill"]
+layout_mode = 0
+offset_left = 24.0
+offset_top = 24.0
+offset_right = 80.0
+offset_bottom = 80.0
+mouse_filter = 2
+texture = ExtResource("51_r")
+
+[node name="Badge" type="TextureRect" parent="Skills/shield_wall_skill"]
+layout_mode = 0
+offset_left = 72.0
+offset_top = 68.0
+offset_right = 96.0
+offset_bottom = 96.0
+mouse_filter = 2
+texture = ExtResource("12_r")
+visible = false
+
+[node name="Rank" type="Label" parent="Skills/shield_wall_skill/Badge"]
+layout_mode = 0
+offset_left = 4.0
+offset_top = -8.0
+offset_right = 20.0
+offset_bottom = 32.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.92549, 0.85098, 0.68235, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = ""
+
+[node name="fire_blast_skill" type="TextureButton" parent="Skills"]
+layout_mode = 0
+offset_left = 1156.0
+offset_top = 564.0
+offset_right = 1260.0
+offset_bottom = 668.0
+texture_normal = ExtResource("36_r")
+metadata/branch = "violet"
+metadata/ability = true
+metadata/label = "FIRE BLAST"
+
+[node name="Icon" type="TextureRect" parent="Skills/fire_blast_skill"]
+layout_mode = 0
+offset_left = 24.0
+offset_top = 24.0
+offset_right = 80.0
+offset_bottom = 80.0
+mouse_filter = 2
+texture = ExtResource("52_r")
+
+[node name="Badge" type="TextureRect" parent="Skills/fire_blast_skill"]
+layout_mode = 0
+offset_left = 72.0
+offset_top = 68.0
+offset_right = 96.0
+offset_bottom = 96.0
+mouse_filter = 2
+texture = ExtResource("12_r")
+visible = false
+
+[node name="Rank" type="Label" parent="Skills/fire_blast_skill/Badge"]
+layout_mode = 0
+offset_left = 4.0
+offset_top = -8.0
+offset_right = 20.0
+offset_bottom = 32.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.92549, 0.85098, 0.68235, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = ""
+
+[node name="storm_skill" type="TextureButton" parent="Skills"]
+layout_mode = 0
+offset_left = 1268.0
+offset_top = 564.0
+offset_right = 1372.0
+offset_bottom = 668.0
+texture_normal = ExtResource("28_r")
+metadata/branch = "violet"
+metadata/ability = true
+metadata/label = "STORM"
+
+[node name="Icon" type="TextureRect" parent="Skills/storm_skill"]
+layout_mode = 0
+offset_left = 24.0
+offset_top = 24.0
+offset_right = 80.0
+offset_bottom = 80.0
+mouse_filter = 2
+texture = ExtResource("53_r")
+
+[node name="Badge" type="TextureRect" parent="Skills/storm_skill"]
+layout_mode = 0
+offset_left = 72.0
+offset_top = 68.0
+offset_right = 96.0
+offset_bottom = 96.0
+mouse_filter = 2
+texture = ExtResource("12_r")
+visible = false
+
+[node name="Rank" type="Label" parent="Skills/storm_skill/Badge"]
+layout_mode = 0
+offset_left = 4.0
+offset_top = -8.0
+offset_right = 20.0
+offset_bottom = 32.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.92549, 0.85098, 0.68235, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = ""
+
+[node name="power_potency" type="TextureButton" parent="Skills"]
+layout_mode = 0
+offset_left = 1428.0
+offset_top = 256.0
+offset_right = 1532.0
+offset_bottom = 360.0
+texture_normal = ExtResource("54_r")
+metadata/branch = "red"
+metadata/ability = false
+metadata/label = "POWER POTENCY"
+
+[node name="Icon" type="TextureRect" parent="Skills/power_potency"]
+layout_mode = 0
+offset_left = 24.0
+offset_top = 24.0
+offset_right = 80.0
+offset_bottom = 80.0
+mouse_filter = 2
+texture = ExtResource("55_r")
+
+[node name="Badge" type="TextureRect" parent="Skills/power_potency"]
+layout_mode = 0
+offset_left = 64.0
+offset_top = 60.0
+offset_right = 88.0
+offset_bottom = 88.0
+mouse_filter = 2
+texture = ExtResource("12_r")
+visible = true
+
+[node name="Rank" type="Label" parent="Skills/power_potency/Badge"]
+layout_mode = 0
+offset_left = 4.0
+offset_top = -8.0
+offset_right = 20.0
+offset_bottom = 32.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.92549, 0.85098, 0.68235, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "2"
+
+[node name="anger_strikes" type="TextureButton" parent="Skills"]
+layout_mode = 0
+offset_left = 1540.0
+offset_top = 256.0
+offset_right = 1644.0
+offset_bottom = 360.0
+texture_normal = ExtResource("22_r")
+metadata/branch = "red"
+metadata/ability = false
+metadata/label = "ANGER STRIKES"
+
+[node name="Icon" type="TextureRect" parent="Skills/anger_strikes"]
+layout_mode = 0
+offset_left = 24.0
+offset_top = 24.0
+offset_right = 80.0
+offset_bottom = 80.0
+mouse_filter = 2
+texture = ExtResource("56_r")
+
+[node name="Badge" type="TextureRect" parent="Skills/anger_strikes"]
+layout_mode = 0
+offset_left = 64.0
+offset_top = 60.0
+offset_right = 88.0
+offset_bottom = 88.0
+mouse_filter = 2
+texture = ExtResource("12_r")
+visible = false
+
+[node name="Rank" type="Label" parent="Skills/anger_strikes/Badge"]
+layout_mode = 0
+offset_left = 4.0
+offset_top = -8.0
+offset_right = 20.0
+offset_bottom = 32.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.92549, 0.85098, 0.68235, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = ""
+
+[node name="shockwave" type="TextureButton" parent="Skills"]
+layout_mode = 0
+offset_left = 1652.0
+offset_top = 256.0
+offset_right = 1756.0
+offset_bottom = 360.0
+texture_normal = ExtResource("22_r")
+metadata/branch = "red"
+metadata/ability = false
+metadata/label = "SHOCKWAVE"
+
+[node name="Icon" type="TextureRect" parent="Skills/shockwave"]
+layout_mode = 0
+offset_left = 24.0
+offset_top = 24.0
+offset_right = 80.0
+offset_bottom = 80.0
+mouse_filter = 2
+texture = ExtResource("57_r")
+
+[node name="Badge" type="TextureRect" parent="Skills/shockwave"]
+layout_mode = 0
+offset_left = 64.0
+offset_top = 60.0
+offset_right = 88.0
+offset_bottom = 88.0
+mouse_filter = 2
+texture = ExtResource("12_r")
+visible = false
+
+[node name="Rank" type="Label" parent="Skills/shockwave/Badge"]
+layout_mode = 0
+offset_left = 4.0
+offset_top = -8.0
+offset_right = 20.0
+offset_bottom = 32.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.92549, 0.85098, 0.68235, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = ""
+
+[node name="penetration" type="TextureButton" parent="Skills"]
+layout_mode = 0
+offset_left = 1428.0
+offset_top = 360.0
+offset_right = 1532.0
+offset_bottom = 464.0
+texture_normal = ExtResource("54_r")
+metadata/branch = "red"
+metadata/ability = false
+metadata/label = "PENETRATION"
+
+[node name="Icon" type="TextureRect" parent="Skills/penetration"]
+layout_mode = 0
+offset_left = 24.0
+offset_top = 24.0
+offset_right = 80.0
+offset_bottom = 80.0
+mouse_filter = 2
+texture = ExtResource("58_r")
+
+[node name="Badge" type="TextureRect" parent="Skills/penetration"]
+layout_mode = 0
+offset_left = 64.0
+offset_top = 60.0
+offset_right = 88.0
+offset_bottom = 88.0
+mouse_filter = 2
+texture = ExtResource("12_r")
+visible = true
+
+[node name="Rank" type="Label" parent="Skills/penetration/Badge"]
+layout_mode = 0
+offset_left = 4.0
+offset_top = -8.0
+offset_right = 20.0
+offset_bottom = 32.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.92549, 0.85098, 0.68235, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "1"
+
+[node name="berserker" type="TextureButton" parent="Skills"]
+layout_mode = 0
+offset_left = 1540.0
+offset_top = 360.0
+offset_right = 1644.0
+offset_bottom = 464.0
+texture_normal = ExtResource("22_r")
+metadata/branch = "red"
+metadata/ability = false
+metadata/label = "BERSERKER"
+
+[node name="Icon" type="TextureRect" parent="Skills/berserker"]
+layout_mode = 0
+offset_left = 24.0
+offset_top = 24.0
+offset_right = 80.0
+offset_bottom = 80.0
+mouse_filter = 2
+texture = ExtResource("59_r")
+
+[node name="Badge" type="TextureRect" parent="Skills/berserker"]
+layout_mode = 0
+offset_left = 64.0
+offset_top = 60.0
+offset_right = 88.0
+offset_bottom = 88.0
+mouse_filter = 2
+texture = ExtResource("12_r")
+visible = false
+
+[node name="Rank" type="Label" parent="Skills/berserker/Badge"]
+layout_mode = 0
+offset_left = 4.0
+offset_top = -8.0
+offset_right = 20.0
+offset_bottom = 32.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.92549, 0.85098, 0.68235, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = ""
+
+[node name="executioner" type="TextureButton" parent="Skills"]
+layout_mode = 0
+offset_left = 1652.0
+offset_top = 360.0
+offset_right = 1756.0
+offset_bottom = 464.0
+texture_normal = ExtResource("22_r")
+metadata/branch = "red"
+metadata/ability = false
+metadata/label = "EXECUTIONER"
+
+[node name="Icon" type="TextureRect" parent="Skills/executioner"]
+layout_mode = 0
+offset_left = 24.0
+offset_top = 24.0
+offset_right = 80.0
+offset_bottom = 80.0
+mouse_filter = 2
+texture = ExtResource("60_r")
+
+[node name="Badge" type="TextureRect" parent="Skills/executioner"]
+layout_mode = 0
+offset_left = 64.0
+offset_top = 60.0
+offset_right = 88.0
+offset_bottom = 88.0
+mouse_filter = 2
+texture = ExtResource("12_r")
+visible = false
+
+[node name="Rank" type="Label" parent="Skills/executioner/Badge"]
+layout_mode = 0
+offset_left = 4.0
+offset_top = -8.0
+offset_right = 20.0
+offset_bottom = 32.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.92549, 0.85098, 0.68235, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = ""
+
+[node name="bloodlust" type="TextureButton" parent="Skills"]
+layout_mode = 0
+offset_left = 1428.0
+offset_top = 464.0
+offset_right = 1532.0
+offset_bottom = 568.0
+texture_normal = ExtResource("22_r")
+metadata/branch = "red"
+metadata/ability = false
+metadata/label = "BLOODLUST"
+
+[node name="Icon" type="TextureRect" parent="Skills/bloodlust"]
+layout_mode = 0
+offset_left = 24.0
+offset_top = 24.0
+offset_right = 80.0
+offset_bottom = 80.0
+mouse_filter = 2
+texture = ExtResource("61_r")
+
+[node name="Badge" type="TextureRect" parent="Skills/bloodlust"]
+layout_mode = 0
+offset_left = 64.0
+offset_top = 60.0
+offset_right = 88.0
+offset_bottom = 88.0
+mouse_filter = 2
+texture = ExtResource("12_r")
+visible = false
+
+[node name="Rank" type="Label" parent="Skills/bloodlust/Badge"]
+layout_mode = 0
+offset_left = 4.0
+offset_top = -8.0
+offset_right = 20.0
+offset_bottom = 32.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.92549, 0.85098, 0.68235, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = ""
+
+[node name="blood_fury_skill" type="TextureButton" parent="Skills"]
+layout_mode = 0
+offset_left = 1428.0
+offset_top = 564.0
+offset_right = 1532.0
+offset_bottom = 668.0
+texture_normal = ExtResource("28_r")
+metadata/branch = "red"
+metadata/ability = true
+metadata/label = "BLOOD FURY"
+
+[node name="Icon" type="TextureRect" parent="Skills/blood_fury_skill"]
+layout_mode = 0
+offset_left = 24.0
+offset_top = 24.0
+offset_right = 80.0
+offset_bottom = 80.0
+mouse_filter = 2
+texture = ExtResource("62_r")
+
+[node name="Badge" type="TextureRect" parent="Skills/blood_fury_skill"]
+layout_mode = 0
+offset_left = 72.0
+offset_top = 68.0
+offset_right = 96.0
+offset_bottom = 96.0
+mouse_filter = 2
+texture = ExtResource("12_r")
+visible = false
+
+[node name="Rank" type="Label" parent="Skills/blood_fury_skill/Badge"]
+layout_mode = 0
+offset_left = 4.0
+offset_top = -8.0
+offset_right = 20.0
+offset_bottom = 32.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.92549, 0.85098, 0.68235, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = ""
+
+[node name="Tag_life" type="TextureRect" parent="."]
+layout_mode = 0
+offset_left = 276.0
+offset_top = 224.0
+offset_right = 380.0
+offset_bottom = 268.0
+texture = ExtResource("63_r")
+mouse_filter = 2
+
+[node name="LabelLife" type="Label" parent="."]
+layout_mode = 0
+offset_left = 300.0
+offset_top = 220.0
+offset_right = 364.0
+offset_bottom = 260.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.92549, 0.85098, 0.68235, 1)
+theme_override_colors/font_shadow_color = Color(0.070588, 0.05098, 0.031373, 1)
+theme_override_constants/shadow_offset_x = 0
+theme_override_constants/shadow_offset_y = 4
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "LIFE"
+
+[node name="Tag_agile" type="TextureRect" parent="."]
+layout_mode = 0
+offset_left = 652.0
+offset_top = 224.0
+offset_right = 772.0
+offset_bottom = 268.0
+texture = ExtResource("64_r")
+mouse_filter = 2
+
+[node name="LabelAgile" type="Label" parent="."]
+layout_mode = 0
+offset_left = 676.0
+offset_top = 220.0
+offset_right = 756.0
+offset_bottom = 260.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.92549, 0.85098, 0.68235, 1)
+theme_override_colors/font_shadow_color = Color(0.070588, 0.05098, 0.031373, 1)
+theme_override_constants/shadow_offset_x = 0
+theme_override_constants/shadow_offset_y = 4
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "AGILE"
+
+[node name="Tag_elemental" type="TextureRect" parent="."]
+layout_mode = 0
+offset_left = 1060.0
+offset_top = 224.0
+offset_right = 1244.0
+offset_bottom = 268.0
+texture = ExtResource("65_r")
+mouse_filter = 2
+
+[node name="LabelElemental" type="Label" parent="."]
+layout_mode = 0
+offset_left = 1084.0
+offset_top = 220.0
+offset_right = 1228.0
+offset_bottom = 260.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.92549, 0.85098, 0.68235, 1)
+theme_override_colors/font_shadow_color = Color(0.070588, 0.05098, 0.031373, 1)
+theme_override_constants/shadow_offset_x = 0
+theme_override_constants/shadow_offset_y = 4
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "ELEMENTAL"
+
+[node name="Tag_power" type="TextureRect" parent="."]
+layout_mode = 0
+offset_left = 1532.0
+offset_top = 224.0
+offset_right = 1652.0
+offset_bottom = 268.0
+texture = ExtResource("66_r")
+mouse_filter = 2
+
+[node name="LabelPower" type="Label" parent="."]
+layout_mode = 0
+offset_left = 1556.0
+offset_top = 220.0
+offset_right = 1636.0
+offset_bottom = 260.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.92549, 0.85098, 0.68235, 1)
+theme_override_colors/font_shadow_color = Color(0.070588, 0.05098, 0.031373, 1)
+theme_override_constants/shadow_offset_x = 0
+theme_override_constants/shadow_offset_y = 4
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "POWER"
+
+[node name="Selected" type="TextureRect" parent="."]
+layout_mode = 0
+offset_left = 1260.0
+offset_top = 456.0
+offset_right = 1380.0
+offset_bottom = 576.0
+texture = ExtResource("67_r")
+mouse_filter = 2
+
+[node name="SkillPoints" type="Label" parent="."]
+layout_mode = 0
+offset_left = 1482.0
+offset_top = 140.0
+offset_right = 1782.0
+offset_bottom = 180.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.94118, 0.89412, 1, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "198 SP AVAILABLE"
+horizontal_alignment = 1
+
+[node name="InfoIcon" type="TextureRect" parent="."]
+layout_mode = 0
+offset_left = 172.0
+offset_top = 708.0
+offset_right = 284.0
+offset_bottom = 820.0
+texture = ExtResource("50_r")
+mouse_filter = 2
+expand_mode = 1
+
+[node name="SkillName" type="Label" parent="."]
+layout_mode = 0
+offset_left = 316.0
+offset_top = 700.0
+offset_right = 556.0
+offset_bottom = 740.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.76471, 0.61176, 1, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "CHAIN LIGHTNING"
+
+[node name="SkillRank" type="Label" parent="."]
+layout_mode = 0
+offset_left = 312.0
+offset_top = 700.0
+offset_right = 1352.0
+offset_bottom = 740.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.95686, 0.93333, 0.98824, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "0 / 5"
+horizontal_alignment = 2
+
+[node name="SkillText" type="Label" parent="."]
+layout_mode = 0
+offset_left = 316.0
+offset_top = 750.0
+offset_right = 756.0
+offset_bottom = 778.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.95686, 0.93333, 0.98824, 1)
+theme_override_fonts/font = ExtResource("68_r")
+theme_override_font_sizes/font_size = 18
+text = "Skill description goes here."
+
+[node name="SkillNext" type="Label" parent="."]
+layout_mode = 0
+offset_left = 316.0
+offset_top = 776.0
+offset_right = 756.0
+offset_bottom = 804.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.64706, 0.84706, 0.52549, 1)
+theme_override_fonts/font = ExtResource("68_r")
+theme_override_font_sizes/font_size = 18
+text = "Next rank: bonus goes here."
+
+[node name="SkillNeeds" type="Label" parent="."]
+layout_mode = 0
+offset_left = 316.0
+offset_top = 802.0
+offset_right = 756.0
+offset_bottom = 830.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.68235, 0.65098, 0.77647, 1)
+theme_override_fonts/font = ExtResource("68_r")
+theme_override_font_sizes/font_size = 18
+text = "Needs: Lightning Potency"
+
+[node name="InvestButton" type="TextureButton" parent="."]
+layout_mode = 0
+offset_left = 1560.0
+offset_top = 728.0
+offset_right = 1744.0
+offset_bottom = 824.0
+texture_normal = ExtResource("69_r")
+texture_hover = ExtResource("70_r")
+texture_pressed = ExtResource("71_r")
+texture_disabled = ExtResource("72_r")
+
+[node name="LabelInvest" type="Label" parent="."]
+layout_mode = 0
+offset_left = 1560.0
+offset_top = 736.0
+offset_right = 1744.0
+offset_bottom = 776.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 0.96471, 0.89412, 1)
+theme_override_colors/font_shadow_color = Color(0.090196, 0.07451, 0.12549, 1)
+theme_override_constants/shadow_offset_x = 0
+theme_override_constants/shadow_offset_y = 4
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "INVEST"
+horizontal_alignment = 1
+
+[node name="Label1Sp" type="Label" parent="."]
+layout_mode = 0
+offset_left = 1560.0
+offset_top = 768.0
+offset_right = 1744.0
+offset_bottom = 808.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 0.96471, 0.89412, 1)
+theme_override_colors/font_shadow_color = Color(0.090196, 0.07451, 0.12549, 1)
+theme_override_constants/shadow_offset_x = 0
+theme_override_constants/shadow_offset_y = 4
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "1 SP"
+horizontal_alignment = 1

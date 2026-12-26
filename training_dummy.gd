@@ -222,8 +222,8 @@ func _physics_process(delta: float) -> void:
 			# 2026-09-07, steepness 10 -> 4 -- see base_enemy.gd's own
 			# comment (caps ~93.9% scale instead of ~99.9%, accepted).
 			var eased_t: float = 1.0 - pow(2.0, -4.0 * t)
-			var scale: float = lerp(KNOCKUP_PEAK_GRAVITY_SCALE, 1.0, eased_t)
-			velocity.y += gravity * scale * delta
+			var gravity_scale: float = lerp(KNOCKUP_PEAK_GRAVITY_SCALE, 1.0, eased_t)
+			velocity.y += gravity * gravity_scale * delta
 	elif _juggle_float_timer > 0.0 and velocity.y >= 0.0:
 		velocity.y = 0.0
 	# 2026-12-23, real bug found (user: "dummy still flying after i hit

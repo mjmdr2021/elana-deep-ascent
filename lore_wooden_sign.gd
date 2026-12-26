@@ -1,8 +1,8 @@
 extends "res://player_proximity_area.gd"
 
-# Readable world sign — same "system dialog" E-prompt style lore_notes.gd's
-# pickup hint uses (HUD.show_prompt(), red-bordered box), except a sign is
-# never consumed/removed like a note — it just re-shows its dialogue every
+# Readable world sign — same system-tip stone sign lore_notes.gd's pickup
+# hint uses (HUD.show_prompt()), except a sign is never consumed/removed
+# like a note — it just re-shows its dialogue every
 # time she reads it, same as talking to Moleman again.
 const DialogueData = preload("res://dialogue_data.gd")
 
@@ -26,7 +26,7 @@ func _update_read_hint() -> void:
 	# the sign, so player_inside stays true), fighting the one-time
 	# HUD.hide_prompt() call _read() makes right when she presses E.
 	if player_inside and not GameData.in_cutscene:
-		HUD.show_prompt("E to read", self, _prompt_id)
+		HUD.show_prompt("{interact} to read", _prompt_id)
 	else:
 		HUD.hide_prompt(_prompt_id)
 

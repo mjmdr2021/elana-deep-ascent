@@ -1,0 +1,506 @@
+[gd_scene load_steps=30 format=3]
+
+[ext_resource type="Script" path="res://assets/ui_windows/shared/book_view.gd" id="29_r"]
+[ext_resource type="FontFile" path="res://assets/ui_windows/shared/miner_label.tres" id="1_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/items_and_monsters/tab_items_closed.png" id="2_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/items_and_monsters/tab_monsters_closed.png" id="3_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/items_and_monsters/tab_bosses_closed.png" id="4_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/items_and_monsters/tab_others_closed.png" id="5_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/items_and_monsters/tab_humans_closed.png" id="6_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/items_and_monsters/window.png" id="7_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/items_and_monsters/tab_items_open.png" id="8_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/items_and_monsters/tab_monsters_open.png" id="9_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/items_and_monsters/tab_bosses_open.png" id="10_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/items_and_monsters/tab_others_open.png" id="11_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/items_and_monsters/tab_humans_open.png" id="12_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/items_and_monsters/title_left.png" id="13_r"]
+[ext_resource type="FontFile" path="res://assets/ui_windows/items_and_monsters/title_font.fnt" id="14_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/items_and_monsters/title_right.png" id="15_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/shared/close_normal.png" id="16_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/shared/close_hover.png" id="17_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/shared/close_pressed.png" id="18_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/items_and_monsters/sample_picture.png" id="19_r"]
+[ext_resource type="FontFile" path="res://assets/ui_windows/shared/NotoSans-SemiBold.ttf" id="20_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/items_and_monsters/prev_normal.png" id="21_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/items_and_monsters/prev_hover.png" id="22_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/items_and_monsters/prev_pressed.png" id="23_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/items_and_monsters/prev_disabled.png" id="24_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/items_and_monsters/next_normal.png" id="25_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/items_and_monsters/next_hover.png" id="26_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/items_and_monsters/next_pressed.png" id="27_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/items_and_monsters/next_disabled.png" id="28_r"]
+
+[node name="ItemsAndMonsters" type="Control"]
+texture_filter = 1
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("29_r")
+folder = "res://assets/ui_windows/items_and_monsters/"
+
+[node name="Dim" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color(0, 0, 0, 0.6)
+
+[node name="Tab_items_closed" type="TextureButton" parent="."]
+layout_mode = 0
+offset_left = 488.0
+offset_top = 140.0
+offset_right = 644.0
+offset_bottom = 204.0
+texture_normal = ExtResource("2_r")
+visible = true
+
+[node name="Label" type="Label" parent="Tab_items_closed"]
+layout_mode = 0
+offset_left = 60.0
+offset_top = 12.0
+offset_right = 140.0
+offset_bottom = 52.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.80392, 0.72549, 0.54902, 1)
+theme_override_colors/font_shadow_color = Color(0.16471, 0.11373, 0.047059, 1)
+theme_override_constants/shadow_offset_x = 0
+theme_override_constants/shadow_offset_y = 4
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "ITEMS"
+
+[node name="Tab_monsters_closed" type="TextureButton" parent="."]
+layout_mode = 0
+offset_left = 656.0
+offset_top = 140.0
+offset_right = 860.0
+offset_bottom = 204.0
+texture_normal = ExtResource("3_r")
+visible = true
+
+[node name="Label" type="Label" parent="Tab_monsters_closed"]
+layout_mode = 0
+offset_left = 60.0
+offset_top = 12.0
+offset_right = 188.0
+offset_bottom = 52.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.80392, 0.72549, 0.54902, 1)
+theme_override_colors/font_shadow_color = Color(0.086275, 0.1098, 0.062745, 1)
+theme_override_constants/shadow_offset_x = 0
+theme_override_constants/shadow_offset_y = 4
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "MONSTERS"
+
+[node name="Tab_bosses_closed" type="TextureButton" parent="."]
+layout_mode = 0
+offset_left = 872.0
+offset_top = 140.0
+offset_right = 1044.0
+offset_bottom = 204.0
+texture_normal = ExtResource("4_r")
+visible = true
+
+[node name="Label" type="Label" parent="Tab_bosses_closed"]
+layout_mode = 0
+offset_left = 60.0
+offset_top = 12.0
+offset_right = 156.0
+offset_bottom = 52.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.80392, 0.72549, 0.54902, 1)
+theme_override_colors/font_shadow_color = Color(0.13725, 0.058824, 0.05098, 1)
+theme_override_constants/shadow_offset_x = 0
+theme_override_constants/shadow_offset_y = 4
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "BOSSES"
+
+[node name="Tab_others_closed" type="TextureButton" parent="."]
+layout_mode = 0
+offset_left = 1056.0
+offset_top = 140.0
+offset_right = 1228.0
+offset_bottom = 204.0
+texture_normal = ExtResource("5_r")
+visible = true
+
+[node name="Label" type="Label" parent="Tab_others_closed"]
+layout_mode = 0
+offset_left = 60.0
+offset_top = 12.0
+offset_right = 156.0
+offset_bottom = 52.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.80392, 0.72549, 0.54902, 1)
+theme_override_colors/font_shadow_color = Color(0.062745, 0.1098, 0.14118, 1)
+theme_override_constants/shadow_offset_x = 0
+theme_override_constants/shadow_offset_y = 4
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "OTHERS"
+
+[node name="Tab_humans_closed" type="TextureButton" parent="."]
+layout_mode = 0
+offset_left = 1240.0
+offset_top = 140.0
+offset_right = 1412.0
+offset_bottom = 204.0
+texture_normal = ExtResource("6_r")
+visible = false
+
+[node name="Label" type="Label" parent="Tab_humans_closed"]
+layout_mode = 0
+offset_left = 60.0
+offset_top = 12.0
+offset_right = 156.0
+offset_bottom = 52.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.80392, 0.72549, 0.54902, 1)
+theme_override_colors/font_shadow_color = Color(0.1098, 0.082353, 0.14118, 1)
+theme_override_constants/shadow_offset_x = 0
+theme_override_constants/shadow_offset_y = 4
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "HUMANS"
+
+[node name="Window" type="TextureRect" parent="."]
+layout_mode = 0
+offset_left = 400.0
+offset_top = 192.0
+offset_right = 1520.0
+offset_bottom = 880.0
+texture = ExtResource("7_r")
+mouse_filter = 2
+
+[node name="Tab_items_open" type="TextureButton" parent="."]
+layout_mode = 0
+offset_left = 488.0
+offset_top = 132.0
+offset_right = 644.0
+offset_bottom = 252.0
+texture_normal = ExtResource("8_r")
+visible = false
+
+[node name="Label" type="Label" parent="Tab_items_open"]
+layout_mode = 0
+offset_left = 60.0
+offset_top = 12.0
+offset_right = 140.0
+offset_bottom = 52.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.92549, 0.85098, 0.68235, 1)
+theme_override_colors/font_shadow_color = Color(0.16471, 0.11373, 0.047059, 1)
+theme_override_constants/shadow_offset_x = 0
+theme_override_constants/shadow_offset_y = 4
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "ITEMS"
+
+[node name="Tab_monsters_open" type="TextureButton" parent="."]
+layout_mode = 0
+offset_left = 656.0
+offset_top = 132.0
+offset_right = 860.0
+offset_bottom = 252.0
+texture_normal = ExtResource("9_r")
+visible = false
+
+[node name="Label" type="Label" parent="Tab_monsters_open"]
+layout_mode = 0
+offset_left = 60.0
+offset_top = 12.0
+offset_right = 188.0
+offset_bottom = 52.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.92549, 0.85098, 0.68235, 1)
+theme_override_colors/font_shadow_color = Color(0.086275, 0.1098, 0.062745, 1)
+theme_override_constants/shadow_offset_x = 0
+theme_override_constants/shadow_offset_y = 4
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "MONSTERS"
+
+[node name="Tab_bosses_open" type="TextureButton" parent="."]
+layout_mode = 0
+offset_left = 872.0
+offset_top = 132.0
+offset_right = 1044.0
+offset_bottom = 252.0
+texture_normal = ExtResource("10_r")
+visible = false
+
+[node name="Label" type="Label" parent="Tab_bosses_open"]
+layout_mode = 0
+offset_left = 60.0
+offset_top = 12.0
+offset_right = 156.0
+offset_bottom = 52.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.92549, 0.85098, 0.68235, 1)
+theme_override_colors/font_shadow_color = Color(0.13725, 0.058824, 0.05098, 1)
+theme_override_constants/shadow_offset_x = 0
+theme_override_constants/shadow_offset_y = 4
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "BOSSES"
+
+[node name="Tab_others_open" type="TextureButton" parent="."]
+layout_mode = 0
+offset_left = 1056.0
+offset_top = 132.0
+offset_right = 1228.0
+offset_bottom = 252.0
+texture_normal = ExtResource("11_r")
+visible = false
+
+[node name="Label" type="Label" parent="Tab_others_open"]
+layout_mode = 0
+offset_left = 60.0
+offset_top = 12.0
+offset_right = 156.0
+offset_bottom = 52.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.92549, 0.85098, 0.68235, 1)
+theme_override_colors/font_shadow_color = Color(0.062745, 0.1098, 0.14118, 1)
+theme_override_constants/shadow_offset_x = 0
+theme_override_constants/shadow_offset_y = 4
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "OTHERS"
+
+[node name="Tab_humans_open" type="TextureButton" parent="."]
+layout_mode = 0
+offset_left = 1240.0
+offset_top = 132.0
+offset_right = 1412.0
+offset_bottom = 252.0
+texture_normal = ExtResource("12_r")
+visible = true
+
+[node name="Label" type="Label" parent="Tab_humans_open"]
+layout_mode = 0
+offset_left = 60.0
+offset_top = 12.0
+offset_right = 156.0
+offset_bottom = 52.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.92549, 0.85098, 0.68235, 1)
+theme_override_colors/font_shadow_color = Color(0.1098, 0.082353, 0.14118, 1)
+theme_override_constants/shadow_offset_x = 0
+theme_override_constants/shadow_offset_y = 4
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "HUMANS"
+
+[node name="Title" type="HBoxContainer" parent="."]
+layout_mode = 0
+offset_left = 362.0
+offset_top = 28.0
+offset_right = 1562.0
+offset_bottom = 96.0
+mouse_filter = 2
+theme_override_constants/separation = 12
+alignment = 1
+
+[node name="Left" type="TextureRect" parent="Title"]
+layout_mode = 2
+mouse_filter = 2
+texture = ExtResource("13_r")
+stretch_mode = 2
+
+[node name="Text" type="Label" parent="Title"]
+layout_mode = 2
+theme_override_fonts/font = ExtResource("14_r")
+theme_override_font_sizes/font_size = 68
+text = "ITEMS & MONSTERS"
+
+[node name="Right" type="TextureRect" parent="Title"]
+layout_mode = 2
+mouse_filter = 2
+texture = ExtResource("15_r")
+stretch_mode = 2
+
+[node name="CloseButton" type="TextureButton" parent="."]
+layout_mode = 0
+offset_left = 1444.0
+offset_top = 180.0
+offset_right = 1488.0
+offset_bottom = 224.0
+texture_normal = ExtResource("16_r")
+texture_hover = ExtResource("17_r")
+texture_pressed = ExtResource("18_r")
+
+[node name="SectionName" type="Label" parent="."]
+layout_mode = 0
+offset_left = 448.0
+offset_top = 272.0
+offset_right = 928.0
+offset_bottom = 312.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.36078, 0.1098, 0.086275, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "HUMANS"
+horizontal_alignment = 1
+
+[node name="Picture" type="TextureRect" parent="."]
+layout_mode = 0
+offset_left = 668.0
+offset_top = 396.0
+offset_right = 712.0
+offset_bottom = 488.0
+texture = ExtResource("19_r")
+mouse_filter = 2
+
+[node name="EntryNumber" type="Label" parent="."]
+layout_mode = 0
+offset_left = 448.0
+offset_top = 540.0
+offset_right = 928.0
+offset_bottom = 580.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.41961, 0.2902, 0.15686, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "ENTRY 1"
+horizontal_alignment = 1
+
+[node name="EntryName" type="Label" parent="."]
+layout_mode = 0
+offset_left = 1004.0
+offset_top = 272.0
+offset_right = 1084.0
+offset_bottom = 312.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.36078, 0.1098, 0.086275, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "ELANA"
+
+[node name="EntryText" type="Label" parent="."]
+layout_mode = 0
+offset_left = 1004.0
+offset_top = 332.0
+offset_right = 1444.0
+offset_bottom = 432.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.18039, 0.10196, 0.047059, 1)
+theme_override_constants/line_spacing = -2
+theme_override_fonts/font = ExtResource("20_r")
+theme_override_font_sizes/font_size = 20
+text = "Sample text. A harvester girl whose\ntunnel collapsed, trapping her deep\nunderground."
+
+[node name="Row1Name" type="Label" parent="."]
+layout_mode = 0
+offset_left = 1016.0
+offset_top = 540.0
+offset_right = 1080.0
+offset_bottom = 580.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.41961, 0.2902, 0.15686, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "ROLE"
+
+[node name="Row1Value" type="Label" parent="."]
+layout_mode = 0
+offset_left = 992.0
+offset_top = 540.0
+offset_right = 1444.0
+offset_bottom = 580.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.18039, 0.10196, 0.047059, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "HARVESTER"
+horizontal_alignment = 2
+
+[node name="Row2Name" type="Label" parent="."]
+layout_mode = 0
+offset_left = 1016.0
+offset_top = 584.0
+offset_right = 1160.0
+offset_bottom = 624.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.41961, 0.2902, 0.15686, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "COMPANION"
+
+[node name="Row2Value" type="Label" parent="."]
+layout_mode = 0
+offset_left = 992.0
+offset_top = 584.0
+offset_right = 1444.0
+offset_bottom = 624.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.18039, 0.10196, 0.047059, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "GLINT"
+horizontal_alignment = 2
+
+[node name="PrevButton" type="TextureButton" parent="."]
+layout_mode = 0
+offset_left = 488.0
+offset_top = 740.0
+offset_right = 648.0
+offset_bottom = 796.0
+texture_normal = ExtResource("21_r")
+texture_hover = ExtResource("22_r")
+texture_pressed = ExtResource("23_r")
+texture_disabled = ExtResource("24_r")
+disabled = true
+
+[node name="LabelPrev" type="Label" parent="."]
+layout_mode = 0
+offset_left = 536.0
+offset_top = 744.0
+offset_right = 600.0
+offset_bottom = 784.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.64706, 0.5098, 0.3098, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "PREV"
+
+[node name="NextButton" type="TextureButton" parent="."]
+layout_mode = 0
+offset_left = 1272.0
+offset_top = 740.0
+offset_right = 1432.0
+offset_bottom = 796.0
+texture_normal = ExtResource("25_r")
+texture_hover = ExtResource("26_r")
+texture_pressed = ExtResource("27_r")
+texture_disabled = ExtResource("28_r")
+
+[node name="LabelNext" type="Label" parent="."]
+layout_mode = 0
+offset_left = 1316.0
+offset_top = 744.0
+offset_right = 1380.0
+offset_bottom = 784.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.18039, 0.10196, 0.047059, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "NEXT"
+
+[node name="PageCount" type="Label" parent="."]
+layout_mode = 0
+offset_left = 880.0
+offset_top = 832.0
+offset_right = 1040.0
+offset_bottom = 872.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.18039, 0.10196, 0.047059, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "1 / 3"
+horizontal_alignment = 1

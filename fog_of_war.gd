@@ -285,6 +285,23 @@ func get_world_rect() -> Rect2:
 func get_terrain_texture() -> ImageTexture:
 	return _terrain_texture
 
+# assets/ui_windows/map's ink map window needs per-CELL (not per-world-
+# position) explored/solid queries to build its kind_of callback — thin
+# wrappers around what this file already tracks, so that map doesn't need
+# its own copy of either check.
+func get_terrain() -> TileMap:
+	return _terrain
+
+func is_cell_explored(cell: Vector2i) -> bool:
+	if _terrain == null:
+		return false
+	var cell_size: Vector2 = Vector2(_terrain.tile_set.tile_size)
+	var world_pos: Vector2 = _terrain.to_global((Vector2(cell) + Vector2(0.5, 0.5)) * cell_size)
+	return is_world_pos_explored(world_pos)
+
+func is_cell_solid(cell: Vector2i) -> bool:
+	return _is_blocking_cell(cell)
+
 # hud.gd's minimap/full map markers (Moleman, Ritual Node) call this to hide
 # themselves over still-unexplored ground — same _full_image alpha this
 # whole file already treats as "1.0 = unexplored" everywhere else.

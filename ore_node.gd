@@ -59,7 +59,7 @@ func _process(_delta: float) -> void:
 		return
 	var player = get_tree().get_first_node_in_group("player")
 	if player != null and global_position.distance_to(player.global_position) <= HINT_RADIUS:
-		HUD.show_prompt("Hit to Destroy", self, "ore_break_hint", Vector2(0, -16))
+		HUD.show_prompt("Hit to Destroy", "ore_break_hint")
 	else:
 		HUD.hide_prompt("ore_break_hint")
 

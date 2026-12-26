@@ -1539,6 +1539,11 @@ func _die() -> void:
 	GameData.mark_removed(get_tree().current_scene.scene_file_path, name)
 	GameData.gain_xp(xp_reward)
 	GameData.reset_boss_camera()
+	# Permanent reward, same pattern as Ant Queen/Voltangler/Cobblecroak —
+	# the "Danger Sense" Blessing flag (elana.gd:1518, AoE enemy slow) had a
+	# real mechanical effect but no acquisition trigger anywhere until now.
+	GameData.danger_sense_unlocked = true
+	GameData.spawn_float_text("Danger Sense unlocked!", global_position, Color(0.9, 0.8, 0.3))
 	queue_free()
 
 # Same reasoning as Hollowfang's/Elemander's blocks_chain_pull() — a boss

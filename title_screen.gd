@@ -8,7 +8,8 @@ const BUTTON_SIZE = Vector2(384, 68)
 const GLINT_FLOAT_AMPLITUDE = 8.0
 const GLINT_FLOAT_DURATION = 1.6
 
-var _settings_overlay: ColorRect
+var _settings_overlay: Control
+var _settings_button: TextureButton
 var _menu_buttons: Array = []
 var _glint_float_node: Node2D
 
@@ -132,6 +133,7 @@ func _build_buttons(parent: Control) -> void:
 	settings_btn.pressed.connect(_on_settings)
 	parent.add_child(settings_btn)
 	_menu_buttons.append(settings_btn)
+	_settings_button = settings_btn
 
 	var exit_btn := _make_texture_button("exit", "EXIT", Vector2(1448, 688))
 	exit_btn.pressed.connect(_on_exit)
@@ -206,86 +208,11 @@ func _setup_menu_navigation() -> void:
 		focusable[0].grab_focus()
 
 func _build_settings(layer: CanvasLayer) -> void:
-	_settings_overlay = ColorRect.new()
-	_settings_overlay.color = Color(0.06, 0.06, 0.09, 0.97)
-	_settings_overlay.anchor_left = 0.25
-	_settings_overlay.anchor_right = 0.75
-	_settings_overlay.anchor_top = 0.15
-	_settings_overlay.anchor_bottom = 0.85
-	_settings_overlay.visible = false
+	_settings_overlay = preload("res://assets/ui_windows/settings/settings.tscn").instantiate()
 	layer.add_child(_settings_overlay)
-
-	var title = Label.new()
-	title.text = "SETTINGS"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.anchor_left = 0.0
-	title.anchor_right = 1.0
-	title.offset_top = 24
-	title.add_theme_font_size_override("font_size", 26)
-	title.add_theme_color_override("font_color", Color(0.92, 0.87, 0.72))
-	_settings_overlay.add_child(title)
-
-	var vbox = VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 18)
-	vbox.anchor_left = 0.08
-	vbox.anchor_right = 0.92
-	vbox.offset_top = 70
-	_settings_overlay.add_child(vbox)
-
-	var res_opt = OptionButton.new()
-	for i in GameData.RESOLUTIONS.size():
-		res_opt.add_item(GameData.RESOLUTION_LABELS[i])
-		if GameData.RESOLUTIONS[i] == GameData.window_resolution:
-			res_opt.selected = i
-	res_opt.disabled = GameData.window_mode != 0
-	res_opt.focus_mode = Control.FOCUS_NONE
-	res_opt.item_selected.connect(func(idx): GameData.set_window_resolution(GameData.RESOLUTIONS[idx]))
-
-	var mode_label = Label.new()
-	mode_label.text = "Window Mode"
-	mode_label.add_theme_color_override("font_color", Color.WHITE)
-	vbox.add_child(mode_label)
-
-	var mode_row = HBoxContainer.new()
-	mode_row.add_theme_constant_override("separation", 6)
-	vbox.add_child(mode_row)
-
-	var btn_group = ButtonGroup.new()
-	for entry in [["Windowed", 0], ["Fullscreen", 1]]:
-		var btn = Button.new()
-		btn.text = entry[0]
-		btn.toggle_mode = true
-		btn.button_group = btn_group
-		btn.focus_mode = Control.FOCUS_NONE
-		btn.button_pressed = GameData.window_mode == entry[1]
-		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var mode = entry[1]
-		btn.toggled.connect(func(on):
-			if on:
-				GameData.set_window_mode(mode)
-				res_opt.disabled = mode != 0
-		)
-		mode_row.add_child(btn)
-
-	var res_label = Label.new()
-	res_label.text = "Resolution"
-	res_label.add_theme_color_override("font_color", Color.WHITE)
-	vbox.add_child(res_label)
-	vbox.add_child(res_opt)
-
-	for placeholder in ["Master Volume — coming soon", "SFX Volume — coming soon", "Controls — coming soon"]:
-		var lbl = Label.new()
-		lbl.text = placeholder
-		lbl.add_theme_font_size_override("font_size", 16)
-		lbl.add_theme_color_override("font_color", Color(0.38, 0.38, 0.5))
-		vbox.add_child(lbl)
-
-	var back = _make_button("Back")
-	back.pressed.connect(_on_settings_back)
-	vbox.add_child(back)
-
-func _make_button(label: String) -> Button:
-	return GameData.make_styled_button(label, Vector2(220, 46), 16)
+	_settings_overlay.visible = false
+	HUD.wire_settings_view(_settings_overlay)
+	_settings_overlay.back_pressed.connect(_on_settings_back)
 
 # Dev shortcut — off to the side of the real menu stack, deliberately
 # smaller/muted so it doesn't read as an actual game option. Warps straight
@@ -395,10 +322,17 @@ func _on_continue() -> void:
 	get_tree().change_scene_to_file("res://loading_screen.tscn")
 
 func _on_settings() -> void:
+	for b in _menu_buttons:
+		b.visible = false
 	_settings_overlay.visible = true
+	HUD.refresh_settings_view(_settings_overlay)
+	_settings_overlay.focus_first()
 
 func _on_settings_back() -> void:
 	_settings_overlay.visible = false
+	for b in _menu_buttons:
+		b.visible = true
+	_settings_button.grab_focus()
 
 func _on_exit() -> void:
 	get_tree().quit()

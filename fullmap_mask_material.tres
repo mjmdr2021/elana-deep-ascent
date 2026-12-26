@@ -1,9 +1,0 @@
-[gd_resource type="ShaderMaterial" load_steps=2 format=3]
-
-[ext_resource type="Shader" path="res://minimap_mask.gdshader" id="1_shader"]
-
-[resource]
-shader = ExtResource("1_shader")
-shader_parameter/unexplored_color = Color(0, 0, 0, 1)
-shader_parameter/view_center = Vector2(0.5, 0.5)
-shader_parameter/view_span = Vector2(1.0, 1.0)

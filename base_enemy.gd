@@ -398,8 +398,8 @@ func _apply_gravity(delta: float) -> void:
 		# curve never quite reaches 100% scale even at t=1 (caps ~93.9%),
 		# vs. ~99.9% at steepness 10 -- accepted as-is, not renormalized.
 		var eased_t: float = 1.0 - pow(2.0, -4.0 * t)
-		var scale: float = lerp(KNOCKUP_PEAK_GRAVITY_SCALE, 1.0, eased_t)
-		velocity.y += gravity * scale * delta
+		var gravity_scale: float = lerp(KNOCKUP_PEAK_GRAVITY_SCALE, 1.0, eased_t)
+		velocity.y += gravity * gravity_scale * delta
 		return
 	if _juggle_float_timer > 0.0 and velocity.y >= 0.0:
 		velocity.y = 0.0

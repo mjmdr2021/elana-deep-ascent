@@ -1,0 +1,17 @@
+[remap]
+
+importer="font_data_bmfont"
+type="FontFile"
+uid="uid://bhq4ubybuttjd"
+path="res://.godot/imported/area_font.fnt-f9cd2d6ba4cd5c1d378d446f8015b564.fontdata"
+
+[deps]
+
+source_file="res://assets/ui_windows/top/area_font.fnt"
+dest_files=["res://.godot/imported/area_font.fnt-f9cd2d6ba4cd5c1d378d446f8015b564.fontdata"]
+
+[params]
+
+fallbacks=[]
+compress=true
+scaling_mode=2

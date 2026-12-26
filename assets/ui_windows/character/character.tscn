@@ -1,0 +1,936 @@
+[gd_scene load_steps=34 format=3]
+
+[ext_resource type="Script" path="res://assets/ui_windows/shared/character_view.gd" id="33_r"]
+[ext_resource type="FontFile" path="res://assets/ui_windows/shared/miner_label.tres" id="1_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/character/window.png" id="2_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/character/title_left.png" id="3_r"]
+[ext_resource type="FontFile" path="res://assets/ui_windows/character/title_font.fnt" id="4_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/character/title_right.png" id="5_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/shared/close_normal.png" id="6_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/shared/close_hover.png" id="7_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/shared/close_pressed.png" id="8_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/character/elana_portrait.png" id="9_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/character/xp_fill.png" id="10_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/character/stat_max_hp.png" id="11_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/character/stat_attack_dmg.png" id="12_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/character/stat_magic_dmg.png" id="13_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/character/stat_speed.png" id="14_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/character/stat_attack_speed.png" id="15_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/character/stat_hp_regen.png" id="16_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/character/stat_defense.png" id="17_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/character/stat_dodge_chance.png" id="18_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/character/stat_elemental_resist.png" id="19_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/character/stat_hazard_resist.png" id="20_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/character/stat_crit_chance.png" id="21_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/character/stat_crit_damage.png" id="22_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/character/buff_row_found.png" id="23_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/character/buff_elemander_pads_found.png" id="24_r"]
+[ext_resource type="FontFile" path="res://assets/ui_windows/shared/NotoSans-SemiBold.ttf" id="25_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/character/buff_golden_cloak_found.png" id="26_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/character/buff_hollowscale_found.png" id="27_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/character/buff_ant_queen_found.png" id="28_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/character/buff_row_not_found.png" id="29_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/character/buff_danger_sense_not_found.png" id="30_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/character/buff_voltangler_not_found.png" id="31_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/character/buff_cobblecroak_not_found.png" id="32_r"]
+
+[node name="Character" type="Control"]
+texture_filter = 1
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("33_r")
+folder = "res://assets/ui_windows/character/"
+
+[node name="Dim" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color(0, 0, 0, 0.6)
+
+[node name="Window" type="TextureRect" parent="."]
+layout_mode = 0
+offset_left = 352.0
+offset_top = 72.0
+offset_right = 1576.0
+offset_bottom = 888.0
+texture = ExtResource("2_r")
+mouse_filter = 2
+
+[node name="Title" type="HBoxContainer" parent="."]
+layout_mode = 0
+offset_left = 362.0
+offset_top = 0.0
+offset_right = 1562.0
+offset_bottom = 68.0
+mouse_filter = 2
+theme_override_constants/separation = 12
+alignment = 1
+
+[node name="Left" type="TextureRect" parent="Title"]
+layout_mode = 2
+mouse_filter = 2
+texture = ExtResource("3_r")
+stretch_mode = 2
+
+[node name="Text" type="Label" parent="Title"]
+layout_mode = 2
+theme_override_fonts/font = ExtResource("4_r")
+theme_override_font_sizes/font_size = 68
+text = "CHARACTER"
+
+[node name="Right" type="TextureRect" parent="Title"]
+layout_mode = 2
+mouse_filter = 2
+texture = ExtResource("5_r")
+stretch_mode = 2
+
+[node name="CloseButton" type="TextureButton" parent="."]
+layout_mode = 0
+offset_left = 1452.0
+offset_top = 64.0
+offset_right = 1496.0
+offset_bottom = 108.0
+texture_normal = ExtResource("6_r")
+texture_hover = ExtResource("7_r")
+texture_pressed = ExtResource("8_r")
+
+[node name="Portrait" type="TextureRect" parent="."]
+layout_mode = 0
+offset_left = 472.0
+offset_top = 144.0
+offset_right = 516.0
+offset_bottom = 236.0
+texture = ExtResource("9_r")
+mouse_filter = 2
+
+[node name="PlayerName" type="Label" parent="."]
+layout_mode = 0
+offset_left = 568.0
+offset_top = 120.0
+offset_right = 648.0
+offset_bottom = 160.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.48627, 0.79608, 1, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "ELANA"
+
+[node name="Level" type="Label" parent="."]
+layout_mode = 0
+offset_left = 568.0
+offset_top = 156.0
+offset_right = 680.0
+offset_bottom = 196.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.86275, 0.92157, 0.96863, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "LEVEL 1"
+
+[node name="XpFill" type="Control" parent="."]
+layout_mode = 0
+offset_left = 568.0
+offset_top = 208.0
+offset_right = 676.0
+offset_bottom = 220.0
+clip_contents = true
+mouse_filter = 2
+
+[node name="Fill" type="TextureRect" parent="XpFill"]
+layout_mode = 0
+offset_left = 0.0
+offset_top = 0.0
+offset_right = 300.0
+offset_bottom = 12.0
+texture = ExtResource("10_r")
+mouse_filter = 2
+
+[node name="LabelXp" type="Label" parent="."]
+layout_mode = 0
+offset_left = 568.0
+offset_top = 220.0
+offset_right = 600.0
+offset_bottom = 260.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.81176, 0.63529, 0.96863, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "XP"
+
+[node name="XpAmount" type="Label" parent="."]
+layout_mode = 0
+offset_left = 564.0
+offset_top = 220.0
+offset_right = 872.0
+offset_bottom = 260.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.86275, 0.92157, 0.96863, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "36 / 100"
+horizontal_alignment = 2
+
+[node name="LabelStats" type="Label" parent="."]
+layout_mode = 0
+offset_left = 440.0
+offset_top = 268.0
+offset_right = 520.0
+offset_bottom = 308.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.48627, 0.79608, 1, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "STATS"
+
+[node name="stat_max_hp" type="TextureRect" parent="."]
+layout_mode = 0
+offset_left = 440.0
+offset_top = 324.0
+offset_right = 476.0
+offset_bottom = 360.0
+texture = ExtResource("11_r")
+mouse_filter = 2
+
+[node name="Name_max_hp" type="Label" parent="."]
+layout_mode = 0
+offset_left = 488.0
+offset_top = 320.0
+offset_right = 584.0
+offset_bottom = 360.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.86275, 0.92157, 0.96863, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "MAX HP"
+
+[node name="Value_max_hp" type="Label" parent="."]
+layout_mode = 0
+offset_left = 436.0
+offset_top = 320.0
+offset_right = 868.0
+offset_bottom = 360.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.86275, 0.92157, 0.96863, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "100"
+horizontal_alignment = 2
+
+[node name="stat_attack_dmg" type="TextureRect" parent="."]
+layout_mode = 0
+offset_left = 440.0
+offset_top = 364.0
+offset_right = 476.0
+offset_bottom = 400.0
+texture = ExtResource("12_r")
+mouse_filter = 2
+
+[node name="Name_attack_dmg" type="Label" parent="."]
+layout_mode = 0
+offset_left = 488.0
+offset_top = 360.0
+offset_right = 648.0
+offset_bottom = 400.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.86275, 0.92157, 0.96863, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "ATTACK DMG"
+
+[node name="Value_attack_dmg" type="Label" parent="."]
+layout_mode = 0
+offset_left = 436.0
+offset_top = 360.0
+offset_right = 868.0
+offset_bottom = 400.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.86275, 0.92157, 0.96863, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "10"
+horizontal_alignment = 2
+
+[node name="stat_magic_dmg" type="TextureRect" parent="."]
+layout_mode = 0
+offset_left = 440.0
+offset_top = 404.0
+offset_right = 476.0
+offset_bottom = 440.0
+texture = ExtResource("13_r")
+mouse_filter = 2
+
+[node name="Name_magic_dmg" type="Label" parent="."]
+layout_mode = 0
+offset_left = 488.0
+offset_top = 400.0
+offset_right = 632.0
+offset_bottom = 440.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.86275, 0.92157, 0.96863, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "MAGIC DMG"
+
+[node name="Value_magic_dmg" type="Label" parent="."]
+layout_mode = 0
+offset_left = 436.0
+offset_top = 400.0
+offset_right = 868.0
+offset_bottom = 440.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.86275, 0.92157, 0.96863, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "10"
+horizontal_alignment = 2
+
+[node name="stat_speed" type="TextureRect" parent="."]
+layout_mode = 0
+offset_left = 440.0
+offset_top = 444.0
+offset_right = 476.0
+offset_bottom = 480.0
+texture = ExtResource("14_r")
+mouse_filter = 2
+
+[node name="Name_speed" type="Label" parent="."]
+layout_mode = 0
+offset_left = 488.0
+offset_top = 440.0
+offset_right = 568.0
+offset_bottom = 480.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.86275, 0.92157, 0.96863, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "SPEED"
+
+[node name="Value_speed" type="Label" parent="."]
+layout_mode = 0
+offset_left = 436.0
+offset_top = 440.0
+offset_right = 868.0
+offset_bottom = 480.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.86275, 0.92157, 0.96863, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "100"
+horizontal_alignment = 2
+
+[node name="stat_attack_speed" type="TextureRect" parent="."]
+layout_mode = 0
+offset_left = 440.0
+offset_top = 484.0
+offset_right = 476.0
+offset_bottom = 520.0
+texture = ExtResource("15_r")
+mouse_filter = 2
+
+[node name="Name_attack_speed" type="Label" parent="."]
+layout_mode = 0
+offset_left = 488.0
+offset_top = 480.0
+offset_right = 680.0
+offset_bottom = 520.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.86275, 0.92157, 0.96863, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "ATTACK SPEED"
+
+[node name="Value_attack_speed" type="Label" parent="."]
+layout_mode = 0
+offset_left = 436.0
+offset_top = 480.0
+offset_right = 868.0
+offset_bottom = 520.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.86275, 0.92157, 0.96863, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "0.80 SEC"
+horizontal_alignment = 2
+
+[node name="stat_hp_regen" type="TextureRect" parent="."]
+layout_mode = 0
+offset_left = 440.0
+offset_top = 524.0
+offset_right = 476.0
+offset_bottom = 560.0
+texture = ExtResource("16_r")
+mouse_filter = 2
+
+[node name="Name_hp_regen" type="Label" parent="."]
+layout_mode = 0
+offset_left = 488.0
+offset_top = 520.0
+offset_right = 616.0
+offset_bottom = 560.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.86275, 0.92157, 0.96863, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "HP REGEN"
+
+[node name="Value_hp_regen" type="Label" parent="."]
+layout_mode = 0
+offset_left = 436.0
+offset_top = 520.0
+offset_right = 868.0
+offset_bottom = 560.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.86275, 0.92157, 0.96863, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "0.0 / SEC"
+horizontal_alignment = 2
+
+[node name="stat_defense" type="TextureRect" parent="."]
+layout_mode = 0
+offset_left = 440.0
+offset_top = 564.0
+offset_right = 476.0
+offset_bottom = 600.0
+texture = ExtResource("17_r")
+mouse_filter = 2
+
+[node name="Name_defense" type="Label" parent="."]
+layout_mode = 0
+offset_left = 488.0
+offset_top = 560.0
+offset_right = 600.0
+offset_bottom = 600.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.86275, 0.92157, 0.96863, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "DEFENSE"
+
+[node name="Value_defense" type="Label" parent="."]
+layout_mode = 0
+offset_left = 436.0
+offset_top = 560.0
+offset_right = 868.0
+offset_bottom = 600.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.86275, 0.92157, 0.96863, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "0"
+horizontal_alignment = 2
+
+[node name="stat_dodge_chance" type="TextureRect" parent="."]
+layout_mode = 0
+offset_left = 440.0
+offset_top = 604.0
+offset_right = 476.0
+offset_bottom = 640.0
+texture = ExtResource("18_r")
+mouse_filter = 2
+
+[node name="Name_dodge_chance" type="Label" parent="."]
+layout_mode = 0
+offset_left = 488.0
+offset_top = 600.0
+offset_right = 680.0
+offset_bottom = 640.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.86275, 0.92157, 0.96863, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "DODGE CHANCE"
+
+[node name="Value_dodge_chance" type="Label" parent="."]
+layout_mode = 0
+offset_left = 436.0
+offset_top = 600.0
+offset_right = 868.0
+offset_bottom = 640.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.86275, 0.92157, 0.96863, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "0%"
+horizontal_alignment = 2
+
+[node name="stat_elemental_resist" type="TextureRect" parent="."]
+layout_mode = 0
+offset_left = 440.0
+offset_top = 644.0
+offset_right = 476.0
+offset_bottom = 680.0
+texture = ExtResource("19_r")
+mouse_filter = 2
+
+[node name="Name_elemental_resist" type="Label" parent="."]
+layout_mode = 0
+offset_left = 488.0
+offset_top = 640.0
+offset_right = 744.0
+offset_bottom = 680.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.86275, 0.92157, 0.96863, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "ELEMENTAL RESIST"
+
+[node name="Value_elemental_resist" type="Label" parent="."]
+layout_mode = 0
+offset_left = 436.0
+offset_top = 640.0
+offset_right = 868.0
+offset_bottom = 680.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.86275, 0.92157, 0.96863, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "0%"
+horizontal_alignment = 2
+
+[node name="stat_hazard_resist" type="TextureRect" parent="."]
+layout_mode = 0
+offset_left = 440.0
+offset_top = 684.0
+offset_right = 476.0
+offset_bottom = 720.0
+texture = ExtResource("20_r")
+mouse_filter = 2
+
+[node name="Name_hazard_resist" type="Label" parent="."]
+layout_mode = 0
+offset_left = 488.0
+offset_top = 680.0
+offset_right = 696.0
+offset_bottom = 720.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.86275, 0.92157, 0.96863, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "HAZARD RESIST"
+
+[node name="Value_hazard_resist" type="Label" parent="."]
+layout_mode = 0
+offset_left = 436.0
+offset_top = 680.0
+offset_right = 868.0
+offset_bottom = 720.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.86275, 0.92157, 0.96863, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "0%"
+horizontal_alignment = 2
+
+[node name="stat_crit_chance" type="TextureRect" parent="."]
+layout_mode = 0
+offset_left = 440.0
+offset_top = 724.0
+offset_right = 476.0
+offset_bottom = 760.0
+texture = ExtResource("21_r")
+mouse_filter = 2
+
+[node name="Name_crit_chance" type="Label" parent="."]
+layout_mode = 0
+offset_left = 488.0
+offset_top = 720.0
+offset_right = 664.0
+offset_bottom = 760.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.86275, 0.92157, 0.96863, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "CRIT CHANCE"
+
+[node name="Value_crit_chance" type="Label" parent="."]
+layout_mode = 0
+offset_left = 436.0
+offset_top = 720.0
+offset_right = 868.0
+offset_bottom = 760.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.86275, 0.92157, 0.96863, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "0%"
+horizontal_alignment = 2
+
+[node name="stat_crit_damage" type="TextureRect" parent="."]
+layout_mode = 0
+offset_left = 440.0
+offset_top = 764.0
+offset_right = 476.0
+offset_bottom = 800.0
+texture = ExtResource("22_r")
+mouse_filter = 2
+
+[node name="Name_crit_damage" type="Label" parent="."]
+layout_mode = 0
+offset_left = 488.0
+offset_top = 760.0
+offset_right = 664.0
+offset_bottom = 800.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.86275, 0.92157, 0.96863, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "CRIT DAMAGE"
+
+[node name="Value_crit_damage" type="Label" parent="."]
+layout_mode = 0
+offset_left = 436.0
+offset_top = 760.0
+offset_right = 868.0
+offset_bottom = 800.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.86275, 0.92157, 0.96863, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "1.50x"
+horizontal_alignment = 2
+
+[node name="LabelBuffs" type="Label" parent="."]
+layout_mode = 0
+offset_left = 1056.0
+offset_top = 120.0
+offset_right = 1136.0
+offset_bottom = 160.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.48627, 0.79608, 1, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "BUFFS"
+
+[node name="BuffCount" type="Label" parent="."]
+layout_mode = 0
+offset_left = 1052.0
+offset_top = 120.0
+offset_right = 1480.0
+offset_bottom = 160.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.86275, 0.92157, 0.96863, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "4 / 7"
+horizontal_alignment = 2
+
+[node name="BuffRow1" type="TextureRect" parent="."]
+layout_mode = 0
+offset_left = 1052.0
+offset_top = 180.0
+offset_right = 1480.0
+offset_bottom = 264.0
+texture = ExtResource("23_r")
+mouse_filter = 2
+
+[node name="BuffIcon1" type="TextureRect" parent="."]
+layout_mode = 0
+offset_left = 1068.0
+offset_top = 196.0
+offset_right = 1120.0
+offset_bottom = 248.0
+texture = ExtResource("24_r")
+mouse_filter = 2
+
+[node name="BuffName1" type="Label" parent="."]
+layout_mode = 0
+offset_left = 1144.0
+offset_top = 184.0
+offset_right = 1368.0
+offset_bottom = 224.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.86275, 0.92157, 0.96863, 1)
+theme_override_colors/font_shadow_color = Color(0.035294, 0.05098, 0.082353, 1)
+theme_override_constants/shadow_offset_x = 0
+theme_override_constants/shadow_offset_y = 4
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "ELEMANDER PADS"
+
+[node name="BuffEffect1" type="Label" parent="."]
+layout_mode = 0
+offset_left = 1144.0
+offset_top = 222.0
+offset_right = 1584.0
+offset_bottom = 250.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.72549, 0.82745, 0.91765, 1)
+theme_override_fonts/font = ExtResource("25_r")
+theme_override_font_sizes/font_size = 18
+text = "Effect goes here"
+
+[node name="BuffRow2" type="TextureRect" parent="."]
+layout_mode = 0
+offset_left = 1052.0
+offset_top = 272.0
+offset_right = 1480.0
+offset_bottom = 356.0
+texture = ExtResource("23_r")
+mouse_filter = 2
+
+[node name="BuffIcon2" type="TextureRect" parent="."]
+layout_mode = 0
+offset_left = 1068.0
+offset_top = 288.0
+offset_right = 1120.0
+offset_bottom = 340.0
+texture = ExtResource("26_r")
+mouse_filter = 2
+
+[node name="BuffName2" type="Label" parent="."]
+layout_mode = 0
+offset_left = 1144.0
+offset_top = 276.0
+offset_right = 1336.0
+offset_bottom = 316.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.86275, 0.92157, 0.96863, 1)
+theme_override_colors/font_shadow_color = Color(0.035294, 0.05098, 0.082353, 1)
+theme_override_constants/shadow_offset_x = 0
+theme_override_constants/shadow_offset_y = 4
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "GOLDEN CLOAK"
+
+[node name="BuffEffect2" type="Label" parent="."]
+layout_mode = 0
+offset_left = 1144.0
+offset_top = 314.0
+offset_right = 1584.0
+offset_bottom = 342.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.72549, 0.82745, 0.91765, 1)
+theme_override_fonts/font = ExtResource("25_r")
+theme_override_font_sizes/font_size = 18
+text = "Effect goes here"
+
+[node name="BuffRow3" type="TextureRect" parent="."]
+layout_mode = 0
+offset_left = 1052.0
+offset_top = 364.0
+offset_right = 1480.0
+offset_bottom = 448.0
+texture = ExtResource("23_r")
+mouse_filter = 2
+
+[node name="BuffIcon3" type="TextureRect" parent="."]
+layout_mode = 0
+offset_left = 1068.0
+offset_top = 380.0
+offset_right = 1120.0
+offset_bottom = 432.0
+texture = ExtResource("27_r")
+mouse_filter = 2
+
+[node name="BuffName3" type="Label" parent="."]
+layout_mode = 0
+offset_left = 1144.0
+offset_top = 368.0
+offset_right = 1320.0
+offset_bottom = 408.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.86275, 0.92157, 0.96863, 1)
+theme_override_colors/font_shadow_color = Color(0.035294, 0.05098, 0.082353, 1)
+theme_override_constants/shadow_offset_x = 0
+theme_override_constants/shadow_offset_y = 4
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "HOLLOWSCALE"
+
+[node name="BuffEffect3" type="Label" parent="."]
+layout_mode = 0
+offset_left = 1144.0
+offset_top = 406.0
+offset_right = 1584.0
+offset_bottom = 434.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.72549, 0.82745, 0.91765, 1)
+theme_override_fonts/font = ExtResource("25_r")
+theme_override_font_sizes/font_size = 18
+text = "Effect goes here"
+
+[node name="BuffRow4" type="TextureRect" parent="."]
+layout_mode = 0
+offset_left = 1052.0
+offset_top = 456.0
+offset_right = 1480.0
+offset_bottom = 540.0
+texture = ExtResource("23_r")
+mouse_filter = 2
+
+[node name="BuffIcon4" type="TextureRect" parent="."]
+layout_mode = 0
+offset_left = 1068.0
+offset_top = 472.0
+offset_right = 1120.0
+offset_bottom = 524.0
+texture = ExtResource("28_r")
+mouse_filter = 2
+
+[node name="BuffName4" type="Label" parent="."]
+layout_mode = 0
+offset_left = 1144.0
+offset_top = 460.0
+offset_right = 1288.0
+offset_bottom = 500.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.86275, 0.92157, 0.96863, 1)
+theme_override_colors/font_shadow_color = Color(0.035294, 0.05098, 0.082353, 1)
+theme_override_constants/shadow_offset_x = 0
+theme_override_constants/shadow_offset_y = 4
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "ANT QUEEN"
+
+[node name="BuffEffect4" type="Label" parent="."]
+layout_mode = 0
+offset_left = 1144.0
+offset_top = 498.0
+offset_right = 1584.0
+offset_bottom = 526.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.72549, 0.82745, 0.91765, 1)
+theme_override_fonts/font = ExtResource("25_r")
+theme_override_font_sizes/font_size = 18
+text = "Effect goes here"
+
+[node name="BuffRow5" type="TextureRect" parent="."]
+layout_mode = 0
+offset_left = 1052.0
+offset_top = 548.0
+offset_right = 1480.0
+offset_bottom = 632.0
+texture = ExtResource("29_r")
+mouse_filter = 2
+
+[node name="BuffIcon5" type="TextureRect" parent="."]
+layout_mode = 0
+offset_left = 1068.0
+offset_top = 564.0
+offset_right = 1120.0
+offset_bottom = 616.0
+texture = ExtResource("30_r")
+mouse_filter = 2
+
+[node name="BuffName5" type="Label" parent="."]
+layout_mode = 0
+offset_left = 1144.0
+offset_top = 552.0
+offset_right = 1192.0
+offset_bottom = 592.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.52549, 0.63922, 0.76078, 1)
+theme_override_colors/font_shadow_color = Color(0.035294, 0.05098, 0.082353, 1)
+theme_override_constants/shadow_offset_x = 0
+theme_override_constants/shadow_offset_y = 4
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "???"
+
+[node name="BuffEffect5" type="Label" parent="."]
+layout_mode = 0
+offset_left = 1144.0
+offset_top = 590.0
+offset_right = 1584.0
+offset_bottom = 618.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.42745, 0.53333, 0.65882, 1)
+theme_override_fonts/font = ExtResource("25_r")
+theme_override_font_sizes/font_size = 18
+text = "Not found yet"
+
+[node name="BuffRow6" type="TextureRect" parent="."]
+layout_mode = 0
+offset_left = 1052.0
+offset_top = 640.0
+offset_right = 1480.0
+offset_bottom = 724.0
+texture = ExtResource("29_r")
+mouse_filter = 2
+
+[node name="BuffIcon6" type="TextureRect" parent="."]
+layout_mode = 0
+offset_left = 1068.0
+offset_top = 656.0
+offset_right = 1120.0
+offset_bottom = 708.0
+texture = ExtResource("31_r")
+mouse_filter = 2
+
+[node name="BuffName6" type="Label" parent="."]
+layout_mode = 0
+offset_left = 1144.0
+offset_top = 644.0
+offset_right = 1192.0
+offset_bottom = 684.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.52549, 0.63922, 0.76078, 1)
+theme_override_colors/font_shadow_color = Color(0.035294, 0.05098, 0.082353, 1)
+theme_override_constants/shadow_offset_x = 0
+theme_override_constants/shadow_offset_y = 4
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "???"
+
+[node name="BuffEffect6" type="Label" parent="."]
+layout_mode = 0
+offset_left = 1144.0
+offset_top = 682.0
+offset_right = 1584.0
+offset_bottom = 710.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.42745, 0.53333, 0.65882, 1)
+theme_override_fonts/font = ExtResource("25_r")
+theme_override_font_sizes/font_size = 18
+text = "Not found yet"
+
+[node name="BuffRow7" type="TextureRect" parent="."]
+layout_mode = 0
+offset_left = 1052.0
+offset_top = 732.0
+offset_right = 1480.0
+offset_bottom = 816.0
+texture = ExtResource("29_r")
+mouse_filter = 2
+
+[node name="BuffIcon7" type="TextureRect" parent="."]
+layout_mode = 0
+offset_left = 1068.0
+offset_top = 748.0
+offset_right = 1120.0
+offset_bottom = 800.0
+texture = ExtResource("32_r")
+mouse_filter = 2
+
+[node name="BuffName7" type="Label" parent="."]
+layout_mode = 0
+offset_left = 1144.0
+offset_top = 736.0
+offset_right = 1192.0
+offset_bottom = 776.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.52549, 0.63922, 0.76078, 1)
+theme_override_colors/font_shadow_color = Color(0.035294, 0.05098, 0.082353, 1)
+theme_override_constants/shadow_offset_x = 0
+theme_override_constants/shadow_offset_y = 4
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "???"
+
+[node name="BuffEffect7" type="Label" parent="."]
+layout_mode = 0
+offset_left = 1144.0
+offset_top = 774.0
+offset_right = 1584.0
+offset_bottom = 802.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.42745, 0.53333, 0.65882, 1)
+theme_override_fonts/font = ExtResource("25_r")
+theme_override_font_sizes/font_size = 18
+text = "Not found yet"
