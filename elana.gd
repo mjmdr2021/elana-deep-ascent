@@ -1,4 +1,4 @@
-﻿extends CharacterBody2D
+extends CharacterBody2D
 
 @export var flip_offset_x: float = 0.0  # nudges the sprite when facing left, to compensate for off-center art
 var _sprite_base_x: float = 0.0
@@ -128,9 +128,6 @@ var is_air_dashing = false
 var air_dash_timer = 0.0
 var can_air_dash = true
 var _dash_dir: int = 1
-const AIR_DASH_TRAIL_SPACING: float = 1.5
-const AIR_DASH_TRAIL_FADE_DURATION: float = 0.3
-var _air_dash_last_particle_pos: Vector2 = Vector2.ZERO
 var elemental_cooldown_timer: float = 0.0
 var _hit_this_swing: Array = []
 # 2026-09-06, user explicit spec (backlog: "weapon variety on light attack
@@ -313,9 +310,6 @@ const AIR_THRUST_RELEASE_FLOAT_UP_SPEED: float = -100.0  # Sword/Spear only, see
 const WARHAMMER_SLAM_DOWN_WINDUP: float = 0.15
 const WARHAMMER_SLAM_DOWN_SWING_WINDOW: float = 0.2
 const WARHAMMER_SLAM_DOWN_COOLDOWN: float = 0.4
-# 2026-12-23, Sword's Air Thrust streak -- captured at dash-start, used at
-# dash-end to draw a line from where she started to where she ended up.
-var _air_thrust_start_pos: Vector2 = Vector2.ZERO
 # Hammer's no-repeat tracking -- "dont repeat variety, must roll to others
 # after attack" (scoped to hammer only, per the spec's own wording).
 var _last_hammer_variety: int = -1
@@ -356,15 +350,86 @@ var _spear_dash_speed: float = 0.0
 var _grapple_direction: Vector2 = Vector2.ZERO
 var _grapple_timer: float = 0.0
 var _story_glow_active: bool = false
-var _story_glow_elapsed: float = 0.0
-const STORY_GLOW_PULSE_SPEED: float = 8.0
 var _override_hitbox_size: Vector2 = Vector2.ZERO
 var _sprite: AnimatedSprite2D = null
+var _herb_aura: HerbAura = null
+var _herb_aura_last_herb: String = ""
+var _herb_aura_last_integrated: bool = false
+var _glint_light: GlintLight = null
+# assets/glint — the ball-of-light glow/transform animation played whenever
+# Glint turns into a weapon or back. Lives on Elana (not Glint) per the
+# pack's own README, since it reads whatever frame elana_sprites show.
+@onready var _glint_transform: GlintTransform = $GlintTransform
+# While true, _tick_animation()'s visual_weapon stays "fist" regardless of
+# GameData.current_weapon — set/cleared from inside the scout-transform's
+# own swap callback (see _input()'s scout_glint handling) instead of
+# instantly off GameData.glint_scouting, so the glow actually has a moment
+# to cover the pose change instead of her just popping into the fist frame.
+var _scout_visual_is_fist: bool = false
+var _hollowscale: HollowscaleShell = null
+var _hollowscale_was_ready: bool = false
+var _hollowscale_was_unlocked: bool = false
 var _was_attacking_anim: bool = false
 var _fist_attack_anim: String = "attack_fist"
 var _idle_timer: float = 0.0
 var _idle_normal_active: bool = false
 const IDLE_NORMAL_THRESHOLD: float = 5.0
+# assets/elana_and_glint -- per-move attack/plunge art bookkeeping. Snapshot
+# vars (not live re-reads) so a swing's art stays consistent through its own
+# post-hit recovery tail even after is_heavy_attack/is_plunge_attacking have
+# already flipped back to false for that same swing.
+var _attack_is_heavy_snapshot: bool = false
+var _hitbox_was_live_this_swing: bool = false
+var _plunge_elapsed: float = 0.0
+var _was_plunge_attacking_anim: bool = false
+var _plunge_landing: bool = false
+var _charge_elapsed: float = 0.0
+var _was_charging_anim: bool = false
+var _wall_cling_elapsed: float = 0.0
+var _was_wall_sliding_anim: bool = false
+var _wall_jump_anim_timer: float = 0.0
+const WALL_JUMP_ANIM_DURATION: float = 0.24     # sum of wall_jump's 3 frame times
+const WALL_GRAB_ANIM_DURATION: float = 0.5      # sum of wall_grab's 3 frame times
+# assets/elana_new_moves_and_charges -- claw_arrive_cut, a one-shot shown the
+# instant the chain-grapple pull (_grapple_timer) ends, same pattern as
+# _wall_jump_anim_timer above.
+var _was_grappling_anim: bool = false
+var _chain_arrive_anim_timer: float = 0.0
+const CHAIN_ARRIVE_ANIM_DURATION: float = 0.25  # sum of claw_arrive_cut's 3 frame times
+# assets/elana_new_moves_and_charges -- jump (rising) -> fall_start (apex,
+# once) -> fall (looping) while airborne, replacing the old flat jump_<weapon>
+# pose for the whole time she's off the ground. 0 = rising/grounded, 1 =
+# fall_start playing, 2 = falling loop.
+var _air_fall_phase: int = 0
+var _idle_play_timer: float = 0.0
+var _idle_play_threshold: float = 0.0
+var _idle_play_active: bool = false
+var _hammer_spin_elapsed: float = 0.0
+var _was_hammer_spinning_anim: bool = false
+var _hammer_spin_visual_facing: int = 1
+# assets/elana_new -- scarf/ponytail physics + jump/land dust + dash ghost
+# trail. sprite is wired directly in _ready() instead of via these nodes'
+# own exported NodePath, same reason _glint_transform's own exports are
+# (see that comment) -- NodePath-typed .tscn exports don't reliably resolve
+# in this project.
+@onready var _elana_fx: ElanaFx = $ElanaFx
+@onready var _scarf: Swing = $Scarf
+@onready var _ponytail: Swing = $Ponytail
+# How long the CURRENT attack's sprite animation should take to visually
+# play through, set by attack()'s own common/light-attack path right before
+# its windup await (so it's already correct by the next _update_sprite()
+# call) -- 0.0 means "don't rescale, just play at the animation's own baked
+# speed" for every other attack path (heavy attacks, Ground/Air Thrust,
+# Slam Down), which already have their own short, fixed, weapon-agnostic
+# timings that don't scale with the attack-speed stat the same way.
+var _attack_anim_duration: float = 0.0
+var _was_on_floor: bool = true
+var _max_fall_speed: float = 0.0
+var _just_jumped: bool = false
+var _was_dashing_fx: bool = false
+const DASH_FRAME_TICK: float = 1.0 / 12.0  # frames 3/4 loop rate
+const DASH_INTRO_TICK: float = 1.0 / 30.0  # frames 0/1/2 -- kickoff + two smears
+const DASH_OUTRO_TIME: float = 0.07  # frame 5 -- straightens up as the dash ends
 var _zoom_target: Vector2 = Vector2(4.0, 4.0)
 var _zoom_return_timer: float = 0.0
 var _zoom_lerp_speed: float = 5.0
@@ -398,8 +463,8 @@ var _iron_body_timer: float = 0.0
 var _last_stand_triggered: bool = false
 var _overheal_shield_hp: float = 0.0
 var _iron_body_shield_hp: float = 0.0
-var _life_barrier_visual: Sprite2D = null
-var _blood_fury_visual: Sprite2D = null
+var _life_barrier_visual: LifeBarrier = null
+var _blood_fury_visual: RageOverlay = null
 var _sprite_effects_material: ShaderMaterial = null
 const ATTACK_WINDUP: float = 0.1
 # 2026-09-06, user explicit: "im planning on making Elana float longer
@@ -431,6 +496,22 @@ const AIR_DASH_SPEED = 280.0
 const AIR_DASH_DURATION = 0.22
 const ELEMENTAL_COOLDOWN = 0.5
 const JUMP_BUFFER_WINDOW = 0.15
+
+# Ladder climbing (assets/mine_decor/ladder.gd) -- 45px/s per the pack's own
+# README. LADDER_SLIDE_SPEED is this project's own addition, not from the
+# README: 2026-12-26, user explicit: "slides down if let go of the key" --
+# idle on a ladder drifts down instead of holding position.
+const LADDER_CLIMB_SPEED: float = 45.0
+const LADDER_SLIDE_SPEED: float = 27.0
+# Her collision shape (CollisionShape2D, size 13x23) is centered on her own
+# origin with no offset -- half its height is how far her feet sit below
+# global_position.y, matching the README's own "feet"/"HALF" naming.
+const LADDER_FEET_OFFSET: float = 11.5
+# Half her CollisionShape2D's width (13px, centered on her origin) -- how far
+# the nearest wall surface sits from her own center when she's pinned to it.
+const ELANA_HALF_WIDTH: float = 6.5
+var is_climbing: bool = false
+var _ladder: MineLadder = null
 const PLUNGE_SPEED: float = 325.0
 const PLUNGE_SPEED_CHAIN: float = 525.0
 const PLUNGE_DESCENT_MULT: float = 0.3
@@ -441,29 +522,63 @@ const ATTACK_SPEED_P: float = 0.75
 func _ready():
 	_default_floor_snap_length = floor_snap_length
 	_build_oxygen_bar()
-	_life_barrier_visual = Sprite2D.new()
-	_life_barrier_visual.texture = _make_ring_texture()
+	# assets/effects_update elana_effects -- life_barrier.gd/rage_overlay.gd,
+	# replacing the old placeholder gradient-texture Sprite2Ds.
+	_life_barrier_visual = LifeBarrier.new()
 	_life_barrier_visual.position = Vector2(0, -4)
-	_life_barrier_visual.modulate = Color(0.4, 0.8, 1.0, 0.85)
 	_life_barrier_visual.z_index = 3
-	_life_barrier_visual.visible = false
 	add_child(_life_barrier_visual)
-	_blood_fury_visual = Sprite2D.new()
-	_blood_fury_visual.texture = _make_barrier_circle_texture()
-	_blood_fury_visual.position = Vector2(0, -4)
-	_blood_fury_visual.scale = Vector2(0.85, 1.3)
-	_blood_fury_visual.modulate = Color(0.65, 0.15, 0.9, 0.5)
-	_blood_fury_visual.z_index = 3
-	_blood_fury_visual.visible = false
-	add_child(_blood_fury_visual)
 	_sprite = get_node_or_null("AnimatedSprite2D")
 	if _sprite:
 		_sprite.z_index = 2
+		# RageOverlay copies whatever frame _sprite shows right now, so it
+		# needs _sprite to already be resolved -- built here instead of
+		# alongside LifeBarrier above.
+		_blood_fury_visual = RageOverlay.new()
+		_blood_fury_visual.sprite = _sprite
+		_blood_fury_visual.also = [_scarf, _ponytail]
+		# move_child() below only fixes tree order, which Godot only uses as
+		# a tiebreak -- z_index decides draw order first, and _sprite's is
+		# explicitly 2 above, so without a higher z_index here the overlay
+		# was drawing (correctly, active and all) behind her real sprite,
+		# fully hidden the entire time.
+		_blood_fury_visual.z_index = _sprite.z_index + 1
+		add_child(_blood_fury_visual)
+		move_child(_blood_fury_visual, _sprite.get_index() + 1)
 		_sprite_base_x = _sprite.position.x
 		_sprite_base_y = _sprite.position.y
 		_sprite_effects_material = ShaderMaterial.new()
 		_sprite_effects_material.shader = preload("res://elana_sprite_effects.gdshader")
 		_sprite.material = _sprite_effects_material
+		# NodePath-typed exports assigned from the .tscn don't reliably
+		# resolve in this project (see glint.gd's own GlintLight.body comment
+		# for the same issue) -- wired directly here instead.
+		_glint_transform.elana_sprites = [_sprite]
+		_glint_transform.glint_sprite = $Glint/Sprite2D
+		_glint_transform.elana_middle = Vector2(0, -5)
+		_glint_transform.pixel_size = 1.0
+		_glint_transform.elana_swings = [_scarf, _ponytail]
+		_elana_fx.sprite = _sprite
+		_scarf.sprite = _sprite
+		_ponytail.sprite = _sprite
+		# assets/level_up -- gain_xp() emits this once per call that crosses
+		# at least one level (even several at once). She keeps full control;
+		# this only spawns the effect, never pauses or stops her.
+		GameData.level_up.connect(_on_game_data_level_up)
+		# assets/elana_and_glint -- new per-move attack/plunge/movement art,
+		# merged into the same SpriteFrames the old baked idle/walk/jump/dash
+		# animations already live on. head_positions.json's per-frame scarf/
+		# ponytail offsets are new entries added alongside whatever the old
+		# animations already had in Swing.bob, not a replacement.
+		ElanaMoveArt.setup(_sprite.sprite_frames)
+		# assets/elana_new_moves_and_charges -- second wave, replaces/adds on
+		# top of the above (sword/hammer/claw charge tiers, claw's air_down
+		# and thrown-chain art, per-weapon jump/fall/wall/air-dash).
+		ElanaNewMovesArt.setup(_sprite.sprite_frames)
+		_idle_play_threshold = randf_range(8.0, 12.0)
+		var _head_positions := _load_head_positions()
+		_scarf.bob.merge(_head_positions)
+		_ponytail.bob.merge(_head_positions)
 	$Hitbox.area_entered.connect(_on_hitbox_area_entered)
 	$Camera.position_smoothing_enabled = false
 	$Camera.drag_vertical_enabled = true
@@ -492,9 +607,49 @@ func _ready():
 			position = spawn.global_position
 		else:
 			position = spawn_point
+	# assets/elana_new -- straightens the scarf/ponytail behind wherever she
+	# actually landed above, not the scene file's pre-spawn position; swing.gd
+	# has its own teleport safety net (snaps if moved >60px in one physics
+	# tick) but this avoids even the one-frame flight-across-screen that'd
+	# otherwise show first.
+	_scarf.reset()
+	_ponytail.reset()
 	if GameData.pending_intro:
 		GameData.pending_intro = false
 		call_deferred("_start_intro_cutscene")
+	_setup_body_effects()
+
+# assets/level_up -- feet is the spot between her feet seen from elana while
+# looking right (the README's own example numbers, confirmed against her
+# real 46x27 frames and AnimatedSprite2D position of (8, 0)): the frame's
+# body sits (-7.5, 10.5) off the frame's own center, so (8, 0) + (-7.5, 10.5)
+# = (0.5, 10.5). LevelUpEffect mirrors feet.x itself off _sprite.flip_h.
+func _on_game_data_level_up() -> void:
+	if _sprite:
+		LevelUpEffect.on(self, _sprite, Vector2(0.5, 10.5))
+
+# assets/elana_and_glint/head_positions.json -- [x,y] per frame (or a single
+# number for "up and down only", or null for "hide both"), keyed by the new
+# animation names. Swing.bob already handles a plain number/Vector2/null
+# entry on its own (see swing.gd's _top()) -- this just does the one JSON->
+# Vector2 conversion its array values need.
+func _load_head_positions() -> Dictionary:
+	var raw: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/elana_and_glint/head_positions.json"))
+	# assets/elana_new_moves_and_charges -- same schema, second wave of
+	# entries. Merged in with overwrite=true so it wins on the one shared key
+	# (fist_punch_down) without needing the two files kept in sync by hand.
+	var raw_new: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/elana_new_moves_and_charges/head_positions.json"))
+	raw.merge(raw_new, true)
+	# assets/intro_scene -- same schema again, the 15 new story_* poses.
+	var raw_intro: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/intro_scene/elana/head_positions.json"))
+	raw.merge(raw_intro, true)
+	var out := {}
+	for key in raw.keys():
+		var converted: Array = []
+		for f in raw[key]:
+			converted.append(Vector2(f[0], f[1]) if f is Array else f)
+		out[key] = converted
+	return out
 
 const OXYGEN_DRAIN_RATE: float = 12.0
 const OXYGEN_REGEN_RATE: float = 30.0
@@ -552,6 +707,11 @@ func _start_intro_cutscene() -> void:
 	GameData.glint_position_locked = true
 	GameData.glint_lock_follows_facing = true
 	HUD.show_skip_button()
+	# assets/intro_scene -- she hasn't met him yet, and WALL_AND_GLINT below
+	# reveals him itself once he "sneaks in" (his name must not show
+	# anywhere before that either). The old wake/walk/wall-bump beats kept
+	# below (not present in the new script) just play with him hidden.
+	$Glint.visible = false
 
 	HUD.show_dialogue(DialogueData.INTRO_PART1, false)
 	await HUD.dialogue_finished
@@ -559,8 +719,9 @@ func _start_intro_cutscene() -> void:
 		_finish_intro_cutscene()
 		return
 
-	# Scripted walk left for 1.5s — Glint (still dynamically locked) follows
-	# the facing change and ends up on Elana's right, behind her.
+	# Scripted walk left for 1.5s — Glint (still dynamically locked, just
+	# hidden) follows the facing change and ends up on Elana's right, behind
+	# her, ready for WALL_AND_GLINT's reveal below.
 	facing = -1
 	GameData.cutscene_scripted_move = true
 	var walk_time = 1.5
@@ -580,36 +741,167 @@ func _start_intro_cutscene() -> void:
 		_finish_intro_cutscene()
 		return
 
-	# Looks back — turns to face right. Glint's lock switches to frozen, so
-	# she doesn't slide along with the turn; the turn reveals her instead,
-	# face to face. Held through the whole reaction dialogue below, not just
-	# a brief pause on the turn, so the face-to-face pose is actually visible
-	# while she's reading it — only releases once Elana turns to walk on.
-	GameData.glint_lock_follows_facing = false
-	facing = 1
-	await get_tree().create_timer(0.3).timeout
+	# assets/intro_scene -- she's already facing the wall (wall_side = -1,
+	# the way she just walked) close enough to touch it; WALL_AND_GLINT's
+	# own touch_wall() re-affirms that same facing itself. No skip button of
+	# its own (the new script has none) -- hidden for the whole run.
+	HUD.hide_skip_button()
+	# $Glint (the root) was hidden above; intro_scene.gd only ever toggles
+	# its own child sprite's visibility (glint.visible=false at WALL_AND_
+	# GLINT's own start, true again in glint_sneaks_in()) -- that has no
+	# effect while the root stays hidden over it, so restore the root here
+	# and let the child's own toggling actually show through.
+	$Glint.visible = true
+	await run_intro_scene(IntroScene.WALL_AND_GLINT)
 
-	HUD.show_dialogue(DialogueData.INTRO_PART3A, false)
-	await HUD.dialogue_finished
-	if HUD.skip_requested:
-		_finish_intro_cutscene()
-		return
-
-	HUD.show_dialogue(DialogueData.INTRO_PART3B, false, {"Glint": get_node("Glint")})
-	await HUD.dialogue_finished
-
-	_finish_intro_cutscene()
+	# run_intro_scene() already put the glint lock in the right state for the
+	# gap before STONE_BEING (see its own comment) -- don't release it here.
+	_finish_intro_cutscene(false)
 
 # Single end-state applier — reached either by playing every beat above to
-# its natural end, or by the skip button cutting in partway through.
-func _finish_intro_cutscene() -> void:
+# its natural end, or by the skip button cutting in partway through (the
+# skip paths never reached run_intro_scene() at all, so release_glint_lock
+# gets them back to fully normal; the natural path passes false).
+func _finish_intro_cutscene(release_glint_lock: bool = true) -> void:
 	HUD.hide_skip_button()
 	velocity.x = 0.0
 	GameData.cutscene_scripted_move = false
 	facing = 1
-	GameData.glint_lock_follows_facing = false
-	GameData.glint_position_locked = false
+	if release_glint_lock:
+		GameData.glint_lock_follows_facing = false
+		GameData.glint_position_locked = false
 	GameData.in_cutscene = false
+	# assets/intro_scene -- guaranteed visible regardless of which path got
+	# here (skip mid wake-up, or WALL_AND_GLINT's own natural end already
+	# revealed him) -- never left stuck hidden.
+	$Glint.visible = true
+
+# ── assets/intro_scene: shared runner for WALL_AND_GLINT, STONE_BEING and
+# DEEP_HOLE ───────────────────────────────────────────────────────────────
+# Owns the cutscene lock and Glint's follow-pause for the whole run, same
+# pattern the old stone_being.gd cutscene used. stone is only needed for
+# STONE_BEING/DEEP_HOLE (his picture, for speaker position and touch_stone()/
+# peek()). intro_scene.gd places Glint itself every frame once locked this
+# way (see glint.gd's _update_locked_position()) and isn't told to do
+# anything special with her current weapon — she starts "fist" (unarmed) by
+# default at this point in a fresh game regardless.
+#
+# One IntroScene child, made on first use and kept rather than made fresh
+# per call — it caches its own StoneFace the first time a stone is passed
+# in (run()'s own "if _face == null" check) and re-adds a duplicate overlay
+# on top of the rock otherwise, since STONE_BEING and DEEP_HOLE share the
+# same stone but are two separate calls, often minutes apart.
+var _intro_scene: IntroScene
+var _intro_scene_driving_sprite: bool = false
+
+func run_intro_scene(scene: Array, stone: Sprite2D = null) -> void:
+	GameData.in_cutscene = true
+	GameData.glint_position_locked = true
+	GameData.glint_lock_follows_facing = false
+	if _intro_scene == null:
+		_intro_scene = IntroScene.new()
+		_intro_scene.elana = self
+		_intro_scene.sprite = _sprite
+		# the node with glint_sprite.gd (play()/frame/hframes/texture/flip_h),
+		# not the root Glint node -- his position stays driven by glint.gd's
+		# own _process() on the root the whole time, untouched by this.
+		_intro_scene.glint = $Glint/Sprite2D
+		# assets/intro_scene/README.md -- "she has no weapon in these scenes";
+		# bare idle_normal/walk (no weapon in hand) rather than GameData.
+		# current_weapon's own idle_<weapon>/walk_<weapon> art, regardless of
+		# whatever weapon she actually has equipped.
+		_intro_scene.idle_anim = &"idle_normal"
+		_intro_scene.walk_anim = &"walk"
+		_intro_scene.pixel_size = 1.0
+		_intro_scene.turn = func(dir: int): facing = dir
+		_intro_scene.flash = _intro_flash
+		_intro_scene.grant.connect(_on_intro_grant)
+		add_child(_intro_scene)
+	_intro_scene.stone = stone
+	_intro_scene.say = _intro_say.bind(stone)
+	# assets/intro_scene -- unlike WALL_AND_GLINT/STONE_BEING, DEEP_HOLE's own
+	# run() never repositions him at its start; it just snapshots wherever he
+	# already is as its fixed _spot for the whole scene. In the gap before it,
+	# the dynamic lock above holds him in the close "posed in front of her
+	# face" pose (see glint.gd's _update_locked_position()) -- frozen there
+	# for the entire scene if left alone, overlapping her head throughout.
+	# Ease him to his normal beside-her spot first so DEEP_HOLE snapshots that
+	# instead -- glint_lock_follows_facing is already false at this point (set
+	# just above), so _update_locked_position() is a no-op and nothing fights
+	# this tween while it runs.
+	if scene == IntroScene.DEEP_HOLE:
+		var _glint_target: Vector2 = $Glint.natural_hover_global(self)
+		if $Glint.global_position.distance_to(_glint_target) > 1.0:
+			var _glint_tween := create_tween()
+			_glint_tween.tween_property($Glint, "global_position", _glint_target, 0.35).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+			await _glint_tween.finished
+	# _update_sprite() runs every frame regardless of in_cutscene (it only
+	# gates input there) and would stomp the "story_*" poses the instant
+	# intro_scene.gd sets them with her normal idle/walk pick -- this is the
+	# only thing that stops it for the run's duration.
+	_intro_scene_driving_sprite = true
+	await _intro_scene.run(scene)
+	_intro_scene_driving_sprite = false
+	# assets/intro_scene -- DEEP_HOLE is the last of the three scenes; only
+	# then does he actually go back to normal. WALL_AND_GLINT and STONE_BEING
+	# leave the lock on but switch it to "dynamic" (the same follow-her mode
+	# _start_intro_cutscene()'s own kept wake-up beats already use) so he
+	# keeps tracking her normally through the real exploration in between,
+	# instead of _update_position() picking him up from wherever this scene's
+	# own choreography left him and snapping him partway back to his usual
+	# spot beside her.
+	if scene == IntroScene.DEEP_HOLE:
+		GameData.glint_lock_follows_facing = false
+		GameData.glint_position_locked = false
+	else:
+		GameData.glint_lock_follows_facing = true
+	GameData.in_cutscene = false
+
+# "Stone Being" gets a speaker_nodes entry (for the dialogue box's point-at
+# position) whenever one is running; "Elana" and anything else fall back to
+# HUD.show_dialogue()'s own "player" group lookup.
+func _intro_say(who: String, text: String, stone: Node) -> void:
+	# assets/intro_scene/README.md "Story glow" -- the gold outline turns on
+	# right at this exact line and stays on until _intro_flash() below stops
+	# it, persisting through however long the player takes to read it.
+	if who == "Elana" and text == "Wait, what's happening?!":
+		trigger_story_glow()
+		$Glint.trigger_story_glow()
+	var speaker_nodes := {}
+	if stone:
+		speaker_nodes["Stone Being"] = stone
+	HUD.show_dialogue([{"speaker": who, "text": text}], false, speaker_nodes)
+	await HUD.dialogue_finished
+
+# Not awaited by intro_scene.gd's power_bursts() (it fires the burst/flash
+# together, not one after the other) -- stopping the glow here, before
+# HUD.flash_screen()'s own tween starts, is what makes it end "until the
+# flash" rather than a frame or two late.
+func _intro_flash() -> void:
+	stop_story_glow()
+	$Glint.stop_story_glow()
+	HUD.flash_screen(0.3)
+
+# "power"/"weapon" -- nothing to unlock yet in the game at either moment
+# (per assets/intro_scene/README.md: "If power or weapon has nothing to
+# unlock in the game, ignore it") -- received_stone_being_power (HUD/
+# attack gate) is set once the whole STONE_BEING scene naturally ends
+# instead, same as the old cutscene's _finish_cutscene() did.
+func _on_intro_grant(what: String) -> void:
+	if what == "air_dash":
+		GameData.air_dash_enabled = true
+
+# assets/mine_decor's apple.gd calls this on whatever's in player_group when
+# eaten -- same heal idiom used everywhere else (lifesteal, regen, Last
+# Stand), never above max_hp.
+func heal_part(part: float) -> void:
+	GameData.hp = min(GameData.max_hp, GameData.hp + int(GameData.max_hp * part))
+
+func _let_go_ladder() -> void:
+	is_climbing = false
+	if _ladder and is_instance_valid(_ladder):
+		remove_collision_exception_with(_ladder.top_floor())
+	_ladder = null
 
 func take_damage(amount = 10, is_elemental: bool = false, attacker: Node = null, element: String = ""):
 	if _is_dead or is_dodging:
@@ -621,16 +913,25 @@ func take_damage(amount = 10, is_elemental: bool = false, attacker: Node = null,
 	# weapon's actually been swung. No weapon (fist) or no HP left = no block.
 	if is_blocking and GameData.current_weapon != "fist" and GameData.glint_hp > 0.0:
 		GameData.glint_take_hit(GameData.get_weapon_hit_cost(false))
-		GameData.check_weapon_depletion()
+		if GameData.check_weapon_depletion():
+			_play_weapon_depleted_glint()
 		GameData.spawn_float_text("BLOCKED", global_position, Color(0.55, 0.8, 1.0))
 		return
 	if GameData.hollowscale_unlocked and GameData.hollowscale_cooldown <= 0.0:
 		GameData.hollowscale_cooldown = GameData.HOLLOWSCALE_RECHARGE
+		if _hollowscale:
+			_hollowscale.break_shell()
 		GameData.spawn_float_text("BLOCKED", global_position, Color(0.85, 0.75, 0.35))
 		return
 	_iron_body_timer = 0.0
 	_idle_timer = 0.0
 	_idle_normal_active = false
+	# assets/mine_decor's ladder.gd README: "If she gets hit or stunned, she
+	# lets go." A hit that gets here always lands (dodge/block already
+	# returned above), so always let go, not just when is_stunned ends up
+	# true below -- a non-stun-inflicting hit should still knock her off.
+	if is_climbing:
+		_let_go_ladder()
 	var reduced_amount = float(amount) * (1.0 - GameData.damage_reduction_skill)
 	if is_elemental:
 		var resist = GameData.get_elemental_resist_for(element) if element != "" else GameData.elemental_resist
@@ -653,6 +954,8 @@ func take_damage(amount = 10, is_elemental: bool = false, attacker: Node = null,
 	# Herb), not an absorb pool, so it never depletes on its own.
 	if _life_barrier_active:
 		final_damage = max(1, int(ceil(float(final_damage) * 0.10)))
+		if attacker is Node2D:
+			_life_barrier_visual.take_hit(attacker.global_position)
 	# Passive shield (iron_body + overheal) absorbs next
 	if GameData.passive_shield_hp > 0.0:
 		var absorbed = min(GameData.passive_shield_hp, float(final_damage))
@@ -686,6 +989,7 @@ func take_damage(amount = 10, is_elemental: bool = false, attacker: Node = null,
 		return
 	if _sprite_effects_material != null:
 		_sprite_effects_material.set_shader_parameter("flash_amount", 1.0)
+	HUD.flash_damage_vignette()
 	await get_tree().create_timer(0.3).timeout
 	if _sprite_effects_material != null:
 		_sprite_effects_material.set_shader_parameter("flash_amount", 0.0)
@@ -698,6 +1002,12 @@ func die():
 	_is_dead = true
 	Engine.time_scale = 1.0
 	GameData.reset_boss_camera()
+	# assets/glint — never leaves a glow/transform animation running into the
+	# death screen or the reloaded scene (die() always ends in a full scene
+	# reload — see load_and_prepare_respawn()/change_scene_to_file below —
+	# which would discard it anyway, but this covers the frame or two before
+	# that actually happens).
+	_glint_transform.cancel()
 	# Freezes her (movement/input) for the wait — die() already clears this
 	# as part of its normal cleanup right after, so nothing extra to reset.
 	GameData.in_cutscene = true
@@ -979,7 +1289,6 @@ func _update_status_tint() -> void:
 # a flash-of-light beat), without fighting the per-frame status tint.
 func trigger_story_glow() -> void:
 	_story_glow_active = true
-	_story_glow_elapsed = 0.0
 
 func stop_story_glow() -> void:
 	_story_glow_active = false
@@ -1022,10 +1331,12 @@ func _tick_status_effects(delta: float) -> void:
 	_tick_web_wrap(delta)
 	_update_status_tint()
 	if _story_glow_active:
-		_story_glow_elapsed += delta
+		# assets/intro_scene -- steady, not pulsing: story_power.gd already
+		# carries its own rich glow/particle visuals during the power moment,
+		# a flat sine pulse underneath would just fight it. The only caller
+		# left (elana.gd's own run_intro_scene()) wants a plain steady glow.
 		if _sprite_effects_material != null:
-			var pulse = 0.5 + 0.5 * sin(_story_glow_elapsed * STORY_GLOW_PULSE_SPEED)
-			_sprite_effects_material.set_shader_parameter("glow_outline_alpha", pulse)
+			_sprite_effects_material.set_shader_parameter("glow_outline_alpha", 1.0)
 	if stun_timer > 0.0:
 		stun_timer -= delta
 		if stun_timer <= 0.0:
@@ -1343,6 +1654,7 @@ func _phantom_strike(enemy: Node, base_dmg: int) -> void:
 	GameData.last_hit_is_crit = randf() < GameData.glint_crit_chance
 	if GameData.last_hit_is_crit:
 		dmg = int(float(dmg) * GameData.glint_crit_dmg_mult)
+		CritHit.at(get_parent(), _enemy_center(enemy), Vector2(facing, 0))
 	enemy.on_hit(facing, dmg, false, self)
 
 # Elec Herb Chain: melee hits arc to nearby enemies. Arc count = node level,
@@ -1435,6 +1747,7 @@ func _apply_glint_weapon_bonuses(dmg: int, enemy: Node) -> int:
 	GameData.last_hit_is_crit = randf() < GameData.glint_crit_chance
 	if GameData.last_hit_is_crit:
 		dmg = int(float(dmg) * GameData.glint_crit_dmg_mult)
+		CritHit.at(get_parent(), _enemy_center(enemy), Vector2(facing, 0))
 	if randf() < GameData.glint_armor_ignore_chance:
 		# pre-compensate so the enemy's defense reduction cancels out exactly
 		var enemy_defense = enemy.get("defense")
@@ -1443,6 +1756,13 @@ func _apply_glint_weapon_bonuses(dmg: int, enemy: Node) -> int:
 	return dmg
 
 func _physics_process(delta):
+	# assets/elana_new -- tracked here, unconditionally, before any of the
+	# early-return branches below (knockback, ladder, dodge, air dash, etc.
+	# all return early further down) so land_dust()'s impact strength is
+	# right regardless of which one was driving her on the way down. Read
+	# and reset once she's actually landed, see _update_sprite().
+	if not is_on_floor():
+		_max_fall_speed = maxf(_max_fall_speed, velocity.y)
 	# Safety net — a NaN global_position (e.g. from a degenerate collision
 	# shape producing NaN velocity in move_and_slide()) never self-corrects
 	# on its own; every frame after just stays NaN forever, which renders as
@@ -1568,6 +1888,56 @@ func _physics_process(delta):
 		move_and_slide()
 		return
 
+	# Ladder climbing (assets/mine_decor/ladder.gd). 2026-12-26, user explicit:
+	# "no collision unless trying to climb using W for up S for down. slides
+	# down if let go of the key. will auto align to the ladder when trying to
+	# climb it." move_up/move_down (W/S) are also read by swimming and
+	# Elemander's Pads wall-climb further down this function -- those states
+	# are mutually exclusive with being on a ladder, so sharing the same keys
+	# is safe; this block always runs first and returns, so it wins.
+	if is_climbing:
+		if is_stunned or _is_dead or not is_instance_valid(_ladder):
+			_let_go_ladder()
+		else:
+			var climb := 0.0
+			if Input.is_action_pressed("move_up"):
+				climb = -1.0
+			elif Input.is_action_pressed("move_down"):
+				climb = 1.0
+			global_position.x = _ladder.global_position.x
+			velocity = Vector2(0.0, LADDER_SLIDE_SPEED if climb == 0.0 else climb * LADDER_CLIMB_SPEED)
+			move_and_slide()
+			var feet: float = global_position.y + LADDER_FEET_OFFSET
+			if Input.is_action_just_pressed("ui_accept"):
+				_let_go_ladder()
+			elif climb < 0.0 and feet <= _ladder.top_y():
+				global_position.y = _ladder.top_y() - LADDER_FEET_OFFSET
+				_let_go_ladder()
+			elif climb >= 0.0 and (is_on_floor() or feet >= _ladder.bottom_y()):
+				_let_go_ladder()
+		return
+	elif not is_stunned and not _is_dead and not is_dodging and not is_attacking and not is_plunge_attacking:
+		var near_ladder: MineLadder = null
+		for l in get_tree().get_nodes_in_group("ladder"):
+			if l.overlaps_body(self) or (absf(global_position.x - l.global_position.x) < 6.0 and absf((global_position.y + LADDER_FEET_OFFSET) - l.top_y()) < 3.0):
+				near_ladder = l
+				break
+		if near_ladder:
+			var climb := 0.0
+			if Input.is_action_pressed("move_up"):
+				climb = -1.0
+			elif Input.is_action_pressed("move_down"):
+				climb = 1.0
+			var feet: float = global_position.y + LADDER_FEET_OFFSET
+			if (climb < 0.0 and feet > near_ladder.top_y() + 2.0) or (climb > 0.0 and feet < near_ladder.bottom_y() - 2.0):
+				is_climbing = true
+				_ladder = near_ladder
+				add_collision_exception_with(near_ladder.top_floor())
+				global_position.x = near_ladder.global_position.x
+				velocity = Vector2.ZERO
+				move_and_slide()
+				return
+
 	# Active ground dodge — has i-frames
 	if is_dodging:
 		dodge_timer -= delta
@@ -1585,12 +1955,6 @@ func _physics_process(delta):
 		velocity.x = AIR_DASH_SPEED * _dash_dir
 		velocity.y = 0.0
 		move_and_slide()
-		# Distance-based spacing (not time-based) so pixels land at a fixed
-		# gap along the line no matter the frame rate, with no visible gaps
-		# even when a frame covers more ground than one spacing step.
-		while global_position.distance_to(_air_dash_last_particle_pos) >= AIR_DASH_TRAIL_SPACING:
-			_air_dash_last_particle_pos += (global_position - _air_dash_last_particle_pos).normalized() * AIR_DASH_TRAIL_SPACING
-			_spawn_air_dash_particle(_air_dash_last_particle_pos)
 		if air_dash_timer <= 0:
 			is_air_dashing = false
 		return
@@ -1613,8 +1977,6 @@ func _physics_process(delta):
 		is_air_dashing = true
 		can_air_dash = false
 		air_dash_timer = AIR_DASH_DURATION
-		_air_dash_last_particle_pos = global_position
-		_spawn_air_dash_particle(global_position)
 		velocity.x = AIR_DASH_SPEED * _dash_dir
 		velocity.y = 0.0
 		move_and_slide()
@@ -1715,13 +2077,6 @@ func _physics_process(delta):
 			_air_thrust_speed = 0.0
 			_air_thrust_held_enemies.clear()
 			move_and_slide()
-			# 2026-12-23, user explicit: "for the sword air thrust, add a
-			# line from original position to the end position. like a
-			# streak from the dash." Scoped to Sword only, captured at
-			# dash-end (after this frame's own move_and_slide() so the end
-			# point is her real final position, not one frame stale).
-			if GameData.current_weapon == "sword":
-				_spawn_air_thrust_streak(_air_thrust_start_pos, global_position)
 			return
 		move_and_slide()
 		return
@@ -1883,6 +2238,7 @@ func _physics_process(delta):
 			velocity.y = JUMP_VELOCITY * GameData.get_jump_mult() * jump_weight_factor
 			can_double_jump = true
 			jump_buffer_timer = 0.0
+			_just_jumped = true
 		elif is_wall_sliding:
 			velocity.y = JUMP_VELOCITY * GameData.get_jump_mult() * jump_weight_factor
 			if not _has_stair_corner():
@@ -1890,8 +2246,13 @@ func _physics_process(delta):
 				facing = int(sign(get_wall_normal().x))
 				_wall_jump_input_locked = true
 				_wall_jump_lock_timer = WALL_JUMP_LOCK_DURATION
+				# assets/elana_and_glint -- she looks where she flies, wall
+				# behind her; flip_h already follows facing every frame, so
+				# setting facing above is all that's needed for the art.
+				_wall_jump_anim_timer = WALL_JUMP_ANIM_DURATION
 			_auto_stick_timer = AUTO_STICK_DURATION
 			jump_buffer_timer = 0.0
+			_just_jumped = true
 		elif _at_water_surface and _near_solid_terrain():
 			# One jump, no double-jump chaining on top of it — this doesn't
 			# set can_double_jump, unlike the floor case above, so leaping
@@ -1901,10 +2262,12 @@ func _physics_process(delta):
 			# with nothing nearby doesn't let her hop out.
 			velocity.y = JUMP_VELOCITY * SURFACE_JUMP_MULT * GameData.get_jump_mult() * jump_weight_factor
 			jump_buffer_timer = 0.0
+			_just_jumped = true
 		elif not _in_water and GameData.double_jump_enabled and can_double_jump:
 			velocity.y = JUMP_VELOCITY * GameData.get_jump_mult() * jump_weight_factor
 			can_double_jump = false
 			jump_buffer_timer = 0.0
+			_just_jumped = true
 
 	if not _wall_jump_input_locked and not is_wall_sliding:
 		# web_wrap scales 0..1 into a speed multiplier of 1.0..(1.0 -
@@ -2030,11 +2393,93 @@ func _process(delta):
 		_handle_attack_input(delta)
 		_update_facing_from_mouse()
 		_update_herb_state(delta)
+	_update_herb_aura()
 
 func _update_sprite(delta: float) -> void:
 	if not _sprite:
 		return
-	_sprite.flip_h = facing == -1
+	# assets/elana_and_glint -- edge-tracking moved ahead of the flip_h/
+	# position block below, so _attack_is_heavy_snapshot is already known
+	# for this frame when the hammer-spin visual lock reads it (needs to
+	# know NOW whether this swing is a warhammer heavy swing, not a frame
+	# late).
+	var attacking_now = is_attacking or is_plunge_attacking
+	if attacking_now and not _was_attacking_anim:
+		_fist_attack_anim = "attack_fist" if randi() % 2 == 0 else "attack_fist2"
+		_attack_is_heavy_snapshot = is_heavy_attack
+		_hitbox_was_live_this_swing = false
+	_was_attacking_anim = attacking_now
+	if $Hitbox.monitoring:
+		_hitbox_was_live_this_swing = true
+	if is_plunge_attacking and not _was_plunge_attacking_anim:
+		_plunge_elapsed = 0.0
+	_was_plunge_attacking_anim = is_plunge_attacking
+	if is_plunge_attacking:
+		_plunge_elapsed += delta
+	if is_charging and not _was_charging_anim:
+		_charge_elapsed = 0.0
+	_was_charging_anim = is_charging
+	if is_charging:
+		_charge_elapsed += delta
+	# assets/elana_and_glint -- true for the whole warhammer heavy swing
+	# (windup through hammer_spin_end, including the post-swing cooldown
+	# wait -- see _resolve_hammer_spin_phase()'s own "let the visual run
+	# long" comment), not just while is_heavy_attack is still live. Used
+	# both to keep the spin's own visual clock running (below) and to lock
+	# flip_h/position against _heavy_warhammer()'s own alternating `facing`
+	# (see that function's own comment) -- she'd otherwise visibly flip and
+	# nudge sideways every other swing even though the art itself is locked
+	# to _hammer_spin_visual_facing.
+	var hammer_spin_visual_lock: bool = attacking_now and not is_plunge_attacking \
+			and GameData.current_weapon == "warhammer" and _attack_is_heavy_snapshot
+	if hammer_spin_visual_lock and not _was_hammer_spinning_anim:
+		_hammer_spin_elapsed = 0.0
+	_was_hammer_spinning_anim = hammer_spin_visual_lock
+	if hammer_spin_visual_lock:
+		_hammer_spin_elapsed += delta
+	if is_wall_sliding and not _was_wall_sliding_anim:
+		_wall_cling_elapsed = 0.0
+	_was_wall_sliding_anim = is_wall_sliding
+	if is_wall_sliding:
+		_wall_cling_elapsed += delta
+	if _wall_jump_anim_timer > 0.0:
+		_wall_jump_anim_timer -= delta
+	# assets/elana_new_moves_and_charges -- claw_arrive_cut fires the instant
+	# the chain-grapple pull ends (falling edge of _grapple_timer > 0.0),
+	# chain_claw only (nothing else ever sets _grapple_timer).
+	var grappling_now: bool = _grapple_timer > 0.0
+	if _was_grappling_anim and not grappling_now and GameData.current_weapon == "chain_claw":
+		_chain_arrive_anim_timer = CHAIN_ARRIVE_ANIM_DURATION
+	_was_grappling_anim = grappling_now
+	if _chain_arrive_anim_timer > 0.0:
+		_chain_arrive_anim_timer -= delta
+	# assets/elana_new_moves_and_charges -- jump/fall_start/fall phase
+	# tracking, see _air_fall_phase's own declaration comment. Computed here
+	# (ahead of anim selection below) off last frame's is_playing() -- same
+	# one-frame-lagged edge-detection shape as every other *_anim_timer in
+	# this function.
+	if is_on_floor() or velocity.y < 0.0:
+		_air_fall_phase = 0
+	elif _air_fall_phase == 0:
+		_air_fall_phase = 1
+	elif _air_fall_phase == 1 and not _sprite.is_playing():
+		_air_fall_phase = 2
+
+	var visual_facing: int = _hammer_spin_visual_facing if hammer_spin_visual_lock else facing
+	_sprite.flip_h = visual_facing == -1
+	# assets/elana_new_moves_and_charges -- "rotate Elana to the direction of
+	# the pull" while the chain-grapple pull is live, so she visually tilts
+	# toward wherever the anchor point actually is instead of staying level.
+	# flip_h mirrors the art about its own vertical centerline rather than
+	# negating the node's transform, so a flipped sprite's local "points
+	# right" direction becomes local (-1,0); rotating that by the same
+	# world angle as the unflipped case would land 180 degrees off, hence
+	# the + PI only on the flipped side.
+	if grappling_now and _grapple_direction != Vector2.ZERO:
+		_sprite.flip_h = _grapple_direction.x < 0.0
+		_sprite.rotation = _grapple_direction.angle() + (PI if _sprite.flip_h else 0.0)
+	elif _sprite.rotation != 0.0:
+		_sprite.rotation = 0.0
 	# Sinks into webBridge tiles as wrap builds (2026-08-22, user request:
 	# "elana should sink") -- webBridge only, not plain webFloor, matching
 	# on_web_bridge_tile's own scope. Tracks web_wrap directly rather than
@@ -2043,11 +2488,45 @@ func _update_sprite(delta: float) -> void:
 	# the same motion with no extra state needed.
 	var web_sink: float = (web_wrap * WEB_BRIDGE_SINK_DEPTH) if on_web_bridge_tile else 0.0
 	_sprite.position.y = _sprite_base_y + web_sink
-	_sprite.position.x = _sprite_base_x + (flip_offset_x if facing == -1 else 0.0)
-	var attacking_now = is_attacking or is_plunge_attacking
-	if attacking_now and not _was_attacking_anim:
-		_fist_attack_anim = "attack_fist" if randi() % 2 == 0 else "attack_fist2"
-	_was_attacking_anim = attacking_now
+	if is_wall_sliding:
+		# assets/elana_and_glint -- wall_grab/wall_slide draw the wall itself
+		# into the frame, its edge fixed at the frame's own middle, so the
+		# sprite (not her actual collision body) has to shift sideways until
+		# that middle lines up with the real wall surface instead of sitting
+		# centered on her body like every other pose. flip_h here tracks
+		# which side the wall is actually on (get_wall_normal), not her
+		# mouse-aim facing -- those two can disagree while she's pinned to a
+		# wall, but the art only knows "wall on my right" vs "wall on my left".
+		var wall_normal_x: float = get_wall_normal().x
+		_sprite.flip_h = wall_normal_x > 0.0
+		_sprite.position.x = -signf(wall_normal_x) * ELANA_HALF_WIDTH
+	else:
+		_sprite.position.x = _sprite_base_x + (flip_offset_x if visual_facing == -1 else 0.0)
+
+	# assets/elana_new -- jump/land dust. Checked here (every rendered frame)
+	# rather than threaded through every _physics_process branch/return that
+	# can move her, or every jump-buffer branch -- see _max_fall_speed's and
+	# _just_jumped's own declaration comments for why those are set there.
+	if is_on_floor() and not _was_on_floor:
+		_elana_fx.land_dust(clampf(_max_fall_speed / absf(JUMP_VELOCITY), 0.5, 1.6))
+		_max_fall_speed = 0.0
+	_was_on_floor = is_on_floor()
+	if _just_jumped:
+		_elana_fx.jump_dust()
+		_just_jumped = false
+
+	# assets/elana_new -- dash ghost trail. Covers every dash AND dash attack
+	# alike (plain air dash, Ground Thrust, Air Thrust, Spear's own heavy-
+	# attack lunge), same "any dash or dash attack" scope the pack's own
+	# README asks for. Replaced the old particle dot trail/streak line
+	# entirely (user explicit, 2026-12-28: "replace with ghost only").
+	var dashing_now: bool = is_air_dashing or _ground_thrust_timer > 0.0 or _air_thrust_timer > 0.0 or _spear_dash_timer > 0.0
+	if dashing_now and not _was_dashing_fx:
+		_elana_fx.start_dash()
+	elif not dashing_now and _was_dashing_fx:
+		_elana_fx.stop_dash()
+	_was_dashing_fx = dashing_now
+
 	var moving_now = abs(velocity.x) > 10.0
 	# Bored idle — sticky once triggered. Moving/blocking only pauses the
 	# countdown (or holds the already-triggered state) instead of resetting
@@ -2059,6 +2538,32 @@ func _update_sprite(delta: float) -> void:
 		_idle_timer += delta
 		if _idle_timer >= IDLE_NORMAL_THRESHOLD:
 			_idle_normal_active = true
+	# assets/elana_and_glint -- one idle_play_<weapon> fidget, played once
+	# after standing fully still for 8-12s (re-rolled every time), then back
+	# to the normal idle. Stops at once the moment she moves, attacks,
+	# charges, gets hit, or does anything else below that isn't plain idle.
+	var visual_weapon_for_idle_play: String = "fist" if _scout_visual_is_fist else GameData.current_weapon
+	var idle_play_anim: String = "idle_play_" + _weapon_art_key(visual_weapon_for_idle_play)
+	if _idle_play_active and _sprite.animation == idle_play_anim and not _sprite.is_playing():
+		_idle_play_active = false
+		_idle_play_timer = 0.0
+		_idle_play_threshold = randf_range(8.0, 12.0)
+	if moving_now or attacking_now or is_charging or is_stunned or is_dodging or is_air_dashing \
+			or not is_on_floor() or is_wall_sliding or is_climbing or is_blocking:
+		if _idle_play_timer != 0.0 or _idle_play_active:
+			_idle_play_timer = 0.0
+			_idle_play_active = false
+	elif not _idle_play_active:
+		_idle_play_timer += delta
+		if _idle_play_timer >= _idle_play_threshold and _sprite.sprite_frames.has_animation(idle_play_anim):
+			_idle_play_active = true
+	# assets/intro_scene -- intro_scene.gd owns the sprite's animation
+	# entirely while one of its scenes is running (story_* poses, idle_anim,
+	# walk_anim) and would otherwise get fought every single frame by the
+	# normal idle/walk/attack pick below. flip_h/position/dust/dash-trail
+	# above still run as normal -- only animation selection is its own.
+	if _intro_scene_driving_sprite:
+		return
 	var anim: String
 	# Glint is the one who visually becomes the weapon, hovering at Elana's
 	# side — she's detached and off scouting during this, so the weapon
@@ -2066,14 +2571,96 @@ func _update_sprite(delta: float) -> void:
 	# GameData.current_weapon stays the real, logically-equipped weapon
 	# underneath (gameplay-wise, and for the scouting HP-drain cost — see
 	# _tick_scout_weapon_drain()). Visual-only override, confined to anim
-	# selection here.
-	var visual_weapon: String = "fist" if GameData.glint_scouting else GameData.current_weapon
-	if attacking_now:
-		anim = _fist_attack_anim if visual_weapon == "fist" else "attack_" + visual_weapon
+	# selection here. Keyed off _scout_visual_is_fist rather than
+	# GameData.glint_scouting directly — see that var's own comment — so the
+	# pose change happens inside the glow's swap callback, not the instant
+	# scouting starts/ends.
+	var visual_weapon: String = "fist" if _scout_visual_is_fist else GameData.current_weapon
+	# Ladder climbing has no dedicated animation (assets/mine_decor/ladder.gd's
+	# README: "If not, use her idle for now and tell me.") -- paused while she
+	# holds still (no W/S held), playing while actively climbing/descending.
+	if is_climbing:
+		anim = "idle_" + visual_weapon
 		if not _sprite.sprite_frames.has_animation(anim):
-			anim = "attack_fist"
+			anim = "idle"
+		if _sprite.animation != anim:
+			_sprite.play(anim)
+		if Input.is_action_pressed("move_up") or Input.is_action_pressed("move_down"):
+			if not _sprite.is_playing():
+				_sprite.play(anim)
+		else:
+			_sprite.pause()
+		return
+	if attacking_now:
+		anim = _resolve_attack_anim(visual_weapon)
+	elif is_charging and _charge_anim_name(visual_weapon) != "":
+		anim = _charge_anim_name(visual_weapon)
+	elif is_dodging:
+		anim = "dodge_roll" if _sprite.sprite_frames.has_animation("dodge_roll") else "walk"
+	# assets/elana_new_moves_and_charges -- "she flies along the chain," then
+	# "the claw is back on her hand and cuts" the instant the pull finishes.
+	# Chain Claw's thrown-hook grapple only (nothing else sets _grapple_timer).
+	elif grappling_now and _sprite.sprite_frames.has_animation("claw_pulled_by_chain"):
+		anim = "claw_pulled_by_chain"
+	elif _chain_arrive_anim_timer > 0.0 and _sprite.sprite_frames.has_animation("claw_arrive_cut"):
+		anim = "claw_arrive_cut"
+	elif _wall_jump_anim_timer > 0.0 and _sprite.sprite_frames.has_animation(_weapon_wall_anim("wall_jump", visual_weapon)):
+		# She looks where she flies, wall behind her -- flip_h already tracks
+		# facing (set to point away from the wall the instant she jumps), so
+		# nothing extra is needed here beyond showing the pose itself.
+		anim = _weapon_wall_anim("wall_jump", visual_weapon)
+	elif is_wall_sliding:
+		if _wall_cling_elapsed < WALL_GRAB_ANIM_DURATION and _sprite.sprite_frames.has_animation(_weapon_wall_anim("wall_grab", visual_weapon)):
+			anim = _weapon_wall_anim("wall_grab", visual_weapon)
+		elif _sprite.sprite_frames.has_animation(_weapon_wall_anim("wall_slide", visual_weapon)):
+			anim = _weapon_wall_anim("wall_slide", visual_weapon)
+		else:
+			anim = "jump_" + visual_weapon
+			if not _sprite.sprite_frames.has_animation(anim):
+				anim = "jump"
+	elif is_air_dashing:
+		if visual_weapon == "fist":
+			# assets/elana_new -- the one pose with no weapon in hand, so it's
+			# only right while she's both dashing AND empty-handed; weapon air
+			# dashes/dash-attacks fall through to their own air_dash_<weapon>
+			# pose below (her hands are never empty in elana_dash's frames).
+			anim = "dash"
+		else:
+			# assets/elana_new_moves_and_charges -- same frame-by-hand
+			# playback as the weaponless "dash" pose (_update_dash_frame()
+			# below), just a different sheet per weapon.
+			anim = "air_dash_" + _weapon_art_key(visual_weapon)
+			if not _sprite.sprite_frames.has_animation(anim):
+				anim = "jump_" + visual_weapon
+				if not _sprite.sprite_frames.has_animation(anim):
+					anim = "jump"
+	elif not is_on_floor():
+		# assets/elana_new_moves_and_charges -- jump (rising) -> fall_start
+		# (apex, once) -> fall (looping), each falling back to the weaponless
+		# pose if this weapon has no dedicated one.
+		match _air_fall_phase:
+			1:
+				# Art files use the abbreviated key ("hammer"/"claw"), not
+				# GameData.current_weapon's own name ("warhammer"/"chain_claw")
+				# -- without _weapon_art_key() those two always missed and
+				# silently fell back to the weaponless fall_start/fall/jump.
+				anim = "fall_" + _weapon_art_key(visual_weapon) + "_start"
+				if not _sprite.sprite_frames.has_animation(anim):
+					anim = "fall_start"
+			2:
+				anim = "fall_" + _weapon_art_key(visual_weapon)
+				if not _sprite.sprite_frames.has_animation(anim):
+					anim = "fall"
+			_:
+				anim = "jump_" + _weapon_art_key(visual_weapon)
+				if not _sprite.sprite_frames.has_animation(anim):
+					anim = "jump"
 	elif moving_now:
-		anim = "walk"
+		anim = "walk_" + visual_weapon
+		if not _sprite.sprite_frames.has_animation(anim):
+			anim = "walk"
+	elif _idle_play_active:
+		anim = idle_play_anim
 	elif visual_weapon == "fist" and _idle_normal_active and _sprite.sprite_frames.has_animation("idle_normal"):
 		anim = "idle_normal"
 	else:
@@ -2084,7 +2671,301 @@ func _update_sprite(delta: float) -> void:
 	# attack anim starts fresh exactly once and is left alone for the rest of
 	# the swing, instead of depending on Godot's same-name replay behavior.
 	if _sprite.animation != anim:
-		_sprite.play(anim)
+		# assets/elana_new -- the game's own attack speed/cooldown stay the
+		# only source of truth for timing; this only stretches the sprite's
+		# own playback to visually fill whatever duration attack() already
+		# decided (see _attack_anim_duration's own declaration comment),
+		# never the other way around.
+		var target_duration: float = 0.0
+		if attacking_now and _attack_anim_duration > 0.0:
+			target_duration = _attack_anim_duration
+		elif anim == "dodge_roll":
+			target_duration = DODGE_DURATION
+		elif anim == "hammer_spin" or anim == "hammer_spin_up":
+			# assets/elana_and_glint -- user request: slow the spin's own art
+			# playback by a lot. Purely visual (only stretches the sprite
+			# further; never touches the real swing timing below) -- the
+			# animation just lags behind the real alternating hits instead
+			# of keeping pace with them.
+			target_duration = HAMMER_SPIN_TURN_WINDOW * HAMMER_SPIN_VISUAL_SLOWDOWN
+		elif anim == "hammer_spin_down":
+			target_duration = HAMMER_SPIN_LAST_TURN_WINDOW * HAMMER_SPIN_VISUAL_SLOWDOWN
+		if target_duration > 0.0:
+			# assets/elana_and_glint -- generalized from a plain frame count to
+			# a sum of each frame's own duration, so non-uniform per-frame
+			# timing (the new per-move sheets' ms-proportion frames) still
+			# stretches proportionally instead of being treated as if every
+			# frame weighed the same. Identical result to before for every
+			# existing animation, since those are all uniform (duration 1.0
+			# per frame, so the sum equals the old frame_count exactly).
+			var frame_count: int = _sprite.sprite_frames.get_frame_count(anim)
+			var duration_units: float = 0.0
+			for i in frame_count:
+				duration_units += _sprite.sprite_frames.get_frame_duration(anim, i)
+			var fps: float = _sprite.sprite_frames.get_animation_speed(anim)
+			_sprite.play(anim, duration_units / (fps * target_duration))
+		else:
+			_sprite.play(anim)
+		# assets/elana_new_moves_and_charges -- "after the charge start
+		# elana_sword_heavy_up at its frame 2. The first two are the old
+		# wind-up" -- now redundant since sword_charge/_more/_full already
+		# show that windup during the hold. Only runs the instant the swing
+		# itself starts (this whole block only fires once per anim change),
+		# so the rest of the swing still advances normally from there.
+		if anim == "sword_heavy_up" and is_heavy_attack:
+			_sprite.frame = 2
+	if anim == "dash" or anim.begins_with("air_dash_"):
+		_update_dash_frame()
+
+# assets/elana_dash -- 6 frames now instead of 4: 0 kicks off, 1/2 are the
+# smears, 3/4 are the dash pose (loop at 12/s for as long as the dash
+# lasts), 5 straightens up as it ends. Still driven by hand every frame off
+# air_dash_timer rather than AnimatedSprite2D's own playback (same reason as
+# before -- the real dash can end early from a wall/hit, and the loop has no
+# fixed length to begin with). Intro (0/1/2) always plays out in full before
+# anything else runs, even on a very short dash -- assets/elana_dash's own
+# words: "do not skip the smears and do not make the dash longer."
+func _update_dash_frame() -> void:
+	_sprite.pause()
+	var elapsed: float = AIR_DASH_DURATION - air_dash_timer
+	if elapsed < DASH_INTRO_TICK * 3.0:
+		_sprite.frame = mini(2, int(elapsed / DASH_INTRO_TICK))
+	elif air_dash_timer <= DASH_OUTRO_TIME:
+		_sprite.frame = 5
+	else:
+		var loop_elapsed: float = elapsed - DASH_INTRO_TICK * 3.0
+		_sprite.frame = 3 + int(loop_elapsed / DASH_FRAME_TICK) % 2
+
+# assets/elana_and_glint -- per-move attack art. Picks the exact animation
+# for the swing in progress (which ground/air variety GameData.current_weapon
+# is actually playing out, a heavy attack, or a plunge phase) instead of the
+# one generic attack_<weapon> pose every swing used to share. Falls back to
+# that old generic pose (or jump_<weapon> for an airborne one) wherever no
+# pack has a dedicated sprite for a specific combination.
+# assets/elana_new_moves_and_charges closed every gap the previous pack's own
+# comment used to list here (Chain Claw's air Slam Down, Warhammer's air
+# Base, and Fist's plunge all have real art now) -- fist is no longer
+# excluded from the plunge branch below.
+func _resolve_attack_anim(visual_weapon: String) -> String:
+	if is_plunge_attacking or _plunge_landing:
+		return _resolve_plunge_anim(visual_weapon)
+	if visual_weapon == "fist" and not _attack_is_heavy_snapshot:
+		return _resolve_fist_light_anim()
+	if _attack_is_heavy_snapshot:
+		return _resolve_heavy_anim(visual_weapon)
+	return _resolve_variety_anim(visual_weapon)
+
+func _resolve_fist_light_anim() -> String:
+	if _current_swing_is_air:
+		return "fist_air_slam"          # AirAttackVariety.SLAM_DOWN is fist's only air pick
+	match _current_attack_variety:
+		GroundAttackVariety.SWING_UP:
+			return "fist_punch_up"
+		GroundAttackVariety.SWING_DOWN:
+			return "fist_punch_down"
+	return _fist_attack_anim             # BASE -- unchanged alternating pose
+
+func _resolve_variety_anim(visual_weapon: String) -> String:
+	var fallback := "attack_" + visual_weapon
+	if _current_swing_is_air:
+		var air_name := ""
+		match _current_air_variety:
+			AirAttackVariety.BASE:
+				# assets/elana_new_moves_and_charges -- "the same attack as on
+				# the ground, same length and same hit. Only the legs are
+				# different." New dedicated art, previously fell all the way
+				# through to the jump_<weapon> fallback below. Art files use
+				# the abbreviated key ("hammer_air_attack"/"claw_air_attack"),
+				# so warhammer/chain_claw need _weapon_art_key() same as
+				# every other per-weapon lookup -- without it those two
+				# always missed.
+				air_name = _weapon_art_key(visual_weapon) + "_air_attack"
+			AirAttackVariety.SLAM_DOWN:
+				# assets/elana_new_moves_and_charges -- Chain Claw's air Slam
+				# Down is delivered as 3 separate phase sheets (start/fall/
+				# land), same shape as the ground Swing Up's claw_up_* split
+				# just below in _resolve_claw_swing_up() -- everyone else
+				# still gets one flat "<weapon>_air_down" strip.
+				if visual_weapon == "chain_claw":
+					return _resolve_claw_air_down()
+				air_name = visual_weapon + "_air_down"
+			AirAttackVariety.AIR_THRUST:
+				air_name = visual_weapon + "_air_dash"
+		if air_name != "" and _sprite.sprite_frames.has_animation(air_name):
+			return air_name
+		# Chain Claw's air Slam Down / Warhammer's air Base -- no dedicated
+		# sprite in this pack, agreed fallback to the airborne pose instead
+		# of a grounded one.
+		var jump_name := "jump_" + visual_weapon
+		return jump_name if _sprite.sprite_frames.has_animation(jump_name) else "jump"
+	match _current_attack_variety:
+		GroundAttackVariety.SWING_UP:
+			if visual_weapon == "chain_claw":
+				return _resolve_claw_swing_up()
+			var up_name: String = {"sword": "sword_up", "spear": "spear_up", "warhammer": "hammer_up"}.get(visual_weapon, "")
+			return up_name if up_name != "" and _sprite.sprite_frames.has_animation(up_name) else fallback
+		GroundAttackVariety.SWING_DOWN:
+			var down_name: String = {"sword": "sword_slam", "warhammer": "hammer_down"}.get(visual_weapon, "")
+			return down_name if down_name != "" and _sprite.sprite_frames.has_animation(down_name) else fallback
+		GroundAttackVariety.SWEEP:
+			var sweep_name := "claw_sweep" if visual_weapon == "chain_claw" else visual_weapon + "_sweep"
+			return sweep_name if _sprite.sprite_frames.has_animation(sweep_name) else fallback
+		GroundAttackVariety.GROUND_THRUST:
+			var dash_name := "claw_dash" if visual_weapon == "chain_claw" else visual_weapon + "_dash"
+			return dash_name if _sprite.sprite_frames.has_animation(dash_name) else fallback
+	# BASE -- Warhammer's new "hammer_side" replaces the old baked attack_warhammer
+	if visual_weapon == "warhammer" and _sprite.sprite_frames.has_animation("hammer_side"):
+		return "hammer_side"
+	return fallback
+
+# Chain Claw's Swing Up is delivered as 3 separate sheets (start/rise/end)
+# instead of one -- phased off the same $Hitbox.monitoring on/off the game's
+# own swing already drives (see attack()'s shared branch), not a new timer,
+# so it always matches the real swing exactly: not yet swung (start), mid-
+# swing (rise), already swung and recovering (end).
+func _resolve_claw_swing_up() -> String:
+	if not _hitbox_was_live_this_swing and not $Hitbox.monitoring:
+		return "claw_up_start"
+	if $Hitbox.monitoring:
+		return "claw_up_rise"
+	return "claw_up_end"
+
+# assets/elana_new_moves_and_charges -- same live-state phase split as
+# _resolve_claw_swing_up() just above, for the air Slam Down's 3-sheet art
+# (start/fall/land) instead of the one flat "<weapon>_air_down" strip every
+# other weapon uses.
+func _resolve_claw_air_down() -> String:
+	if not _hitbox_was_live_this_swing and not $Hitbox.monitoring:
+		return "claw_air_down_start"
+	if $Hitbox.monitoring:
+		return "claw_air_down_fall"
+	return "claw_air_down_land"
+
+# Heavy attacks play at natural speed already (_attack_anim_duration stays
+# 0.0 for all of these -- see attack()/heavy_attack()'s own comments), so no
+# stretching is needed here, only picking which phase to show. Fist and
+# Warhammer are the only two with a real sub-phase split; both key off live
+# state the existing heavy-attack code already drives ($Hitbox.monitoring,
+# is_heavy_attack itself) rather than a guessed timer.
+func _resolve_heavy_anim(visual_weapon: String) -> String:
+	match visual_weapon:
+		"fist":
+			if is_heavy_attack:
+				return "fist_uppercut_rise" if $Hitbox.monitoring else "fist_uppercut_start"
+			return "fist_uppercut_end"
+		"sword":
+			return "sword_heavy_up"
+		"spear":
+			return "spear_charged_dash"
+		"warhammer":
+			return _resolve_hammer_spin_phase()
+		"chain_claw":
+			# assets/elana_new_moves_and_charges -- the throw itself, then holds
+			# the last frame (her hand still out, chain still attached) for the
+			# rest of the swing. The grapple PULL that can follow (if the chain
+			# lands on a wall/blocked target) isn't part of this attack's own
+			# is_attacking window by the time it actually starts (the throw's
+			# cooldown is long done) -- handled as its own top-level branch
+			# below instead, off _grapple_timer directly.
+			return "claw_shoot"
+	return "attack_" + visual_weapon
+
+# _heavy_warhammer()'s 5-swing sequence is fixed, never player-held: each
+# swing is HAMMER_SPIN_TURN_ACTIVE hitbox-on + HAMMER_SPIN_TURN_GAP gap,
+# except the last swing (no trailing gap) -- see _heavy_warhammer()'s own
+# timings. Swing 1 gets a slow ramp-up, swings 2-4 play flat, swing 5 gets a
+# mirrored ramp-down.
+const HAMMER_SPIN_TURN_ACTIVE: float = 0.12
+const HAMMER_SPIN_TURN_GAP: float = 0.05
+const HAMMER_SPIN_TURN_WINDOW: float = HAMMER_SPIN_TURN_ACTIVE + HAMMER_SPIN_TURN_GAP  # swings 1-4
+const HAMMER_SPIN_LAST_TURN_WINDOW: float = HAMMER_SPIN_TURN_ACTIVE                    # swing 5, no gap after
+# User request, 2027-01-01: "slow the animation by a lot" -- art-only, the
+# swing's own real timing above is untouched. The visual's own phase
+# boundaries below are scaled by the same factor and run on their own
+# clock (_hammer_spin_elapsed keeps counting through the post-swing
+# cooldown too -- see hammer_spin_visual_lock's own comment), so the slowed
+# ramp-up/ramp-down actually get to finish playing instead of being cut
+# short by the real 800ms swing -- user-approved tradeoff: on a very fast
+# attack-speed build the tail could still occasionally get cut by whatever
+# she does next, since nothing holds her there waiting for it.
+const HAMMER_SPIN_VISUAL_SLOWDOWN: float = 2.0
+const HAMMER_SPIN_VISUAL_UP_END: float = HAMMER_SPIN_TURN_WINDOW * HAMMER_SPIN_VISUAL_SLOWDOWN
+const HAMMER_SPIN_VISUAL_DOWN_START: float = 4.0 * HAMMER_SPIN_TURN_WINDOW * HAMMER_SPIN_VISUAL_SLOWDOWN
+const HAMMER_SPIN_VISUAL_TOTAL: float = HAMMER_SPIN_VISUAL_DOWN_START + HAMMER_SPIN_LAST_TURN_WINDOW * HAMMER_SPIN_VISUAL_SLOWDOWN
+
+func _resolve_hammer_spin_phase() -> String:
+	if _hammer_spin_elapsed >= HAMMER_SPIN_VISUAL_TOTAL:
+		return "hammer_spin_end"
+	if _hammer_spin_elapsed < HAMMER_SPIN_VISUAL_UP_END:
+		return "hammer_spin_up"
+	if _hammer_spin_elapsed < HAMMER_SPIN_VISUAL_DOWN_START:
+		return "hammer_spin"
+	return "hammer_spin_down"
+
+# Fist has no plunge art at all in this pack (an agreed, confirmed gap) --
+# callers skip this entirely for fist, falling back to the normal attack/
+# charge/idle resolution instead, same as before this pack existed.
+# User report, 2027-01-01: "i dont see the hammer fall. only hammer start on
+# the plunge" -- plunge has no minimum height (she can trigger one barely
+# airborne) and always falls at a fixed PLUNGE_SPEED (325px/s), so hammer's
+# windup threshold needed real fall distance just to ever reach "fall" at
+# all. User's follow-up: "remove the start frames instead. just use the
+# fall frames" -- hammer skips the windup entirely now (see
+# _resolve_plunge_anim below), plunge_hammer_start is unused. Sword/spear/
+# claw are untouched.
+const PLUNGE_START_MS := {"sword": 90.0, "spear": 90.0, "claw": 145.0}
+
+# Shared weapon-id -> art-file-prefix mapping -- GameData.current_weapon
+# uses "warhammer"/"chain_claw", but the art pack's own file names (and this
+# function's callers) all shorten those to "hammer"/"claw".
+func _weapon_art_key(visual_weapon: String) -> String:
+	return "hammer" if visual_weapon == "warhammer" else ("claw" if visual_weapon == "chain_claw" else visual_weapon)
+
+# assets/elana_new_moves_and_charges -- "these replace wall_grab, wall_slide
+# and wall_jump while she has that weapon. Without a weapon the old ones
+# stay." Fist keeps the original weaponless pose (no per-weapon art for it).
+func _weapon_wall_anim(base: String, visual_weapon: String) -> String:
+	if visual_weapon == "fist":
+		return base
+	var per_weapon := base + "_" + _weapon_art_key(visual_weapon)
+	return per_weapon if _sprite.sprite_frames.has_animation(per_weapon) else base
+
+func _resolve_plunge_anim(visual_weapon: String) -> String:
+	var key := _weapon_art_key(visual_weapon)
+	if _plunge_landing:
+		return "plunge_" + key + "_land"
+	if key == "hammer":
+		return "plunge_hammer_fall"
+	if _plunge_elapsed < PLUNGE_START_MS.get(key, 90.0) / 1000.0:
+		return "plunge_" + key + "_start"
+	return "plunge_" + key + "_fall"
+
+# Fist, Spear, Sword, Warhammer and Chain Claw all have charge-hold art now
+# (assets/elana_new_moves_and_charges added the last 3 -- Sword/Chain Claw
+# used to fall straight through to the normal idle/walk resolution below).
+# Every 3-stage weapon reuses Spear's original 0.4/0.8 pacing (confirmed
+# cosmetic-only with the user there already -- the real CHARGE_THRESHOLD/
+# heavy_attack() timing is untouched, this just picks which picture shows).
+func _charge_anim_name(visual_weapon: String) -> String:
+	match visual_weapon:
+		"fist":
+			return "fist_uppercut_charge"
+		"warhammer":
+			return _charge_tier_anim_name("hammer_spin_charge")
+		"spear":
+			return _charge_tier_anim_name("spear_charge")
+		"sword":
+			return _charge_tier_anim_name("sword_charge")
+		"chain_claw":
+			return _charge_tier_anim_name("claw_charge_spin", "_slow", "_fast", "_full")
+	return ""
+
+func _charge_tier_anim_name(base: String, weak_suffix := "", more_suffix := "_more", full_suffix := "_full") -> String:
+	if _charge_elapsed < 0.4:
+		return base + weak_suffix
+	elif _charge_elapsed < 0.8:
+		return base + more_suffix
+	return base + full_suffix
 
 func _update_camera_zoom(delta: float) -> void:
 	# Checked first (2026-08-22) -- the two dev fixed-zoom toggles are mutually
@@ -2338,11 +3219,22 @@ func _tick_passives(delta: float) -> void:
 	# ("elana can heal 1% per second max hp when touching water").
 	if GameData.voltangler_defeated and _in_water and GameData.hp > 0:
 		GameData.hp = min(GameData.max_hp, GameData.hp + GameData.max_hp * GameData.VOLTANGLER_WATER_HEAL_PCT_PER_SEC * delta)
-	# Hollowscale outline — hugs the sprite's silhouette, shown only while the
-	# ward is charged and ready
-	if _sprite_effects_material != null:
+	# Hollowscale shell (assets/hollowscale) -- edge-triggered, not a
+	# continuous per-frame sync like herb_aura above, because show_shell()/
+	# hide_shell() aren't idempotent no-ops the way herb_aura's setters are:
+	# calling hide_shell() every frame while the shell just broke would stomp
+	# break_shell()'s own flash/piece-burst animation before it finishes. The
+	# hit-block itself calls break_shell() directly in take_damage(); this
+	# only handles "cooldown just finished" (show it) and "buff unequipped
+	# mid-game, e.g. a respec" (hide it).
+	if _hollowscale:
 		var hs_ready = GameData.hollowscale_unlocked and GameData.hollowscale_cooldown <= 0.0
-		_sprite_effects_material.set_shader_parameter("enabled", hs_ready)
+		if hs_ready and not _hollowscale_was_ready:
+			_hollowscale.show_shell()
+		_hollowscale_was_ready = hs_ready
+		if not GameData.hollowscale_unlocked and _hollowscale_was_unlocked:
+			_hollowscale.hide_shell()
+		_hollowscale_was_unlocked = GameData.hollowscale_unlocked
 
 const SCOUT_HP_DRAIN_PER_SEC: float = 2.0
 
@@ -2397,7 +3289,7 @@ func _update_herb_state(delta: float) -> void:
 			GameData.damage_multiplier = 1.0
 			if GameData.herb_drain_multiplier == 1.5:
 				GameData.herb_drain_multiplier = 1.0
-			_blood_fury_visual.visible = false
+			_blood_fury_visual.stop()
 		if _life_barrier_active:
 			_stop_life_barrier()
 		if is_herb_charging:
@@ -2418,6 +3310,70 @@ func _update_herb_state(delta: float) -> void:
 func _start_herb_cast_lock() -> void:
 	_casting_herb_skill = true
 	_cast_lock_timer = HERB_CAST_LOCK_DURATION
+
+# herb_aura.gd AND hollowscale.gd each do their own get_parent().add_child.
+# call_deferred(...) in _ready() to attach a sibling overlay node under US
+# (herb_aura's "front" layer, hollowscale's flying "pieces"). Right after a
+# real room change (change_scene_to_file), Elana herself is still
+# mid-instantiation when a *static* child's _ready() would fire, so that
+# deferred call lands while we're still "busy adding children" and silently
+# fails forever (Godot doesn't retry a deferred call that errors). Building
+# both here instead, one frame after our own _ready(), guarantees we've
+# fully settled into the tree first, so their own deferred attach always
+# lands clean. Do not move either back into elana.tscn as a static child.
+func _setup_body_effects() -> void:
+	await get_tree().process_frame
+	if not is_instance_valid(self) or not _sprite:
+		return
+	var aura := HerbAura.new()
+	aura.name = "HerbAura"
+	aura.body = _sprite
+	aura.swings = [_scarf, _ponytail]
+	add_child(aura)
+	move_child(aura, _sprite.get_index())
+	_herb_aura = aura
+	# assets/glint_light -- Glint's own herb-colored light/sprite tint. It
+	# replaced the old HerbGlow light (used to be HerbAura's "glow on the
+	# walls" slot above) and the modulate-lerp herb tint glint.gd used to do
+	# in _update_color(), so there's only ever one system doing this now.
+	_glint_light = get_node_or_null("Glint/Sprite2D/GlintLight")
+	# assets/hollowscale -- drawn in front of HerbAura, behind the sprite (per
+	# both packs' own README stack order: HerbAura, Hollowscale, sprite).
+	var shell := HollowscaleShell.new()
+	shell.name = "Hollowscale"
+	shell.body = _sprite
+	shell.swings = [_scarf, _ponytail]
+	add_child(shell)
+	move_child(shell, _sprite.get_index())
+	_hollowscale = shell
+	if GameData.hollowscale_unlocked and GameData.hollowscale_cooldown <= 0.0:
+		_hollowscale.show_shell(true)
+	else:
+		_hollowscale.hide_shell()
+
+# Keeps the herb_aura glow (assets/herb_aura) in sync with GameData's own
+# herb state. Runs every frame unconditionally (not just while herb input is
+# allowed) so the aura doesn't vanish mid-cutscene, and re-derives everything
+# from live GameData each time, so a save load / respawn / room change just
+# falls out of the normal frame update with no extra resync hook needed.
+# Elana's weapon art has no separate sprite layer (it's baked into her own
+# body frames per weapon), so the aura only ever wraps her body -- "weapon"
+# is left unset and set_integrated() currently has no extra visual effect.
+func _update_herb_aura() -> void:
+	if not _herb_aura:
+		return
+	var herb_id: String = HUD.HERB_GAUGE_IDS.get(GameData.active_herb.item_id, "") if GameData.active_herb != null else ""
+	if herb_id != _herb_aura_last_herb:
+		_herb_aura.set_herb(herb_id)
+		if _glint_light:
+			_glint_light.set_herb(herb_id)
+		_herb_aura_last_herb = herb_id
+	var integrated: bool = GameData.get_glint_skill_level("g_herb_integration") >= 1
+	if integrated != _herb_aura_last_integrated:
+		_herb_aura.set_integrated(integrated)
+		_herb_aura_last_integrated = integrated
+	if GameData.active_herb != null and GameData.herb_max_timer > 0.0:
+		_herb_aura.set_level(clampf(GameData.herb_timer / GameData.herb_max_timer, 0.0, 1.0))
 
 # Flat penalty applied whenever slow_factor < 1.0 (ANY active slow source —
 # Ice Wisp, Slow Node, Pollen Puffer, Frost Beam, Elemental Golem's Winter
@@ -2687,6 +3643,12 @@ func _pick_air_variety() -> int:
 
 func attack():
 	is_attacking = true
+	# assets/elana_new -- reset here, unconditionally, before any of the
+	# branches below (Ground Thrust/Air Thrust/Slam Down, or the shared
+	# windup+cooldown path further down) run their own first await. Only the
+	# shared path overwrites it with a real duration; everything else keeps
+	# this 0.0 and just plays its attack sprite at its own natural speed.
+	_attack_anim_duration = 0.0
 	_hit_this_swing.clear()
 	_self_rise_applied_this_swing = false
 	# 2026-09-06, real bug found (user: "it doesnt reset the hangtime after
@@ -2745,7 +3707,6 @@ func attack():
 		if _current_air_variety == AirAttackVariety.AIR_THRUST:
 			_air_thrust_speed = (AIR_THRUST_DASH_DISTANCE / GROUND_THRUST_DURATION) * facing
 			_air_thrust_timer = GROUND_THRUST_DURATION
-			_air_thrust_start_pos = global_position
 	else:
 		_current_attack_variety = _pick_ground_variety() if _variety_eligible else GroundAttackVariety.BASE
 		# 2026-12-23, user explicit: "it should only unlock when hit
@@ -2854,19 +3815,30 @@ func attack():
 		$Hitbox.monitoring = false
 		_suppress_gravity = false
 		await get_tree().create_timer(WARHAMMER_SLAM_DOWN_COOLDOWN * water_mult).timeout
-		GameData.check_weapon_depletion()
+		if GameData.check_weapon_depletion():
+			_play_weapon_depleted_glint()
 		is_attacking = false
 		return
 	else:
+		# assets/elana_new -- windup captured into its own var (instead of
+		# each branch just awaiting a literal) so _attack_anim_duration can
+		# be set to the total time this swing actually takes (windup +
+		# get_attack_cooldown() -- weapon_swing_window cancels out between
+		# the two, see the final await near the bottom of this function),
+		# for _update_sprite() to stretch the attack sprite's playback to
+		# match. Timing itself is unchanged, just also captured.
+		var windup: float
 		match GameData.current_weapon:
 			"warhammer":
-				await get_tree().create_timer(0.5 * water_mult).timeout
+				windup = 0.5
 			"spear":
-				await get_tree().create_timer(0.2 * water_mult).timeout
+				windup = 0.2
 			"sword":
-				await get_tree().create_timer(0.15 * water_mult).timeout
+				windup = 0.15
 			_:
-				await get_tree().create_timer(ATTACK_WINDUP * water_mult).timeout
+				windup = ATTACK_WINDUP
+		_attack_anim_duration = windup + get_attack_cooldown()
+		await get_tree().create_timer(windup * water_mult).timeout
 		# 2026-12-23, user explicit: "can we like have the check on the
 		# time of attack instead so its a AND?" -- the swing-start check
 		# above is unavoidable for Ground Thrust/Air Thrust (their dash
@@ -2979,7 +3951,8 @@ func attack():
 	else:
 		_suppress_gravity = false
 	await get_tree().create_timer(max(0.0, get_attack_cooldown() - GameData.weapon_swing_window) * water_mult).timeout
-	GameData.check_weapon_depletion()
+	if GameData.check_weapon_depletion():
+		_play_weapon_depleted_glint()
 	is_attacking = false
 
 # Fire-and-forget on purpose -- NOT awaited by attack() (see its own comment
@@ -3008,6 +3981,11 @@ func _release_chain_claw_rise_hangtime(duration: float, id: int) -> void:
 func heavy_attack() -> void:
 	is_attacking = true
 	is_heavy_attack = true
+	# assets/elana_new -- heavy attacks have their own fixed, per-weapon
+	# timings (none of them use get_attack_cooldown() the same way the light-
+	# attack path does), so this just plays the attack sprite at its own
+	# natural speed instead of forcing that formula onto a different shape.
+	_attack_anim_duration = 0.0
 	_hit_this_swing.clear()
 	# Broodspawner's web wrap — a charged attack of any weapon breaks free
 	# instantly, on top of the normal walk/jump escape (useful once wrap
@@ -3028,13 +4006,23 @@ func heavy_attack() -> void:
 			$Hitbox.monitoring = false
 	is_heavy_attack = false
 	await get_tree().create_timer(get_attack_cooldown()).timeout
-	GameData.check_weapon_depletion()
+	if GameData.check_weapon_depletion():
+		_play_weapon_depleted_glint()
 	is_attacking = false
 
 func _heavy_fist() -> void:
 	if not is_on_floor():
 		velocity.y = 0.0
 		_suppress_gravity = true
+	else:
+		# assets/elana_new_moves_and_charges -- "lift off the ground a bit,
+		# about 18 art pixels in 0.2 seconds, then come down with the normal
+		# fall." A real velocity impulse, not scripted/suppressed -- she
+		# genuinely arcs up under the same gravity that brings her back down.
+		# v0 = sqrt(2*g*h) puts the peak at h=18px, t=v0/g=0.2s simultaneously
+		# for the project's real gravity value, so one impulse matches both
+		# numbers from the README.
+		velocity.y = -sqrt(2.0 * gravity * 18.0)
 	await get_tree().create_timer(ATTACK_WINDUP).timeout
 	$Hitbox/CollisionShape2D.shape.size = GameData.weapon_hitbox_size
 	$Hitbox/CollisionShape2D.position.x = GameData.weapon_hitbox_size.x / 2.0
@@ -3074,6 +4062,12 @@ func _heavy_spear() -> void:
 
 func _heavy_warhammer() -> void:
 	var initial_facing = facing
+	# assets/elana_and_glint -- the loop below alternates `facing` itself
+	# every swing (the hitbox needs that, to strike from alternating sides);
+	# the sprite's own visual direction during the spin reads this snapshot
+	# instead (see _update_sprite()'s hammer_spin_* flip_h override), so she
+	# doesn't visibly flip to face backward every other swing.
+	_hammer_spin_visual_facing = initial_facing
 	_is_spinning = true
 	$Hitbox/CollisionShape2D.shape.size = GameData.weapon_hitbox_size
 	for i in 5:
@@ -3105,7 +4099,11 @@ func _heavy_chain() -> void:
 	# it before parenting double-counts the level root's own offset once the
 	# node is added. Parent first, then set the real world position.
 	get_parent().add_child(proj)
-	proj.global_position = global_position
+	# assets/elana_new_moves_and_charges -- claw_shoot's hand point (x3, y2
+	# from the middle of her frame, looking right) instead of her body
+	# center, so the chain visually leaves from her hand. Mirrors with facing
+	# (x only -- the art's own vertical hand offset doesn't flip).
+	proj.global_position = global_position + Vector2(3.0 * facing, 2.0)
 
 func _apply_heavy_knockback(enemy: Node) -> void:
 	# _pending_knockback is a base_enemy.gd field — not every "enemies"-group
@@ -3147,9 +4145,22 @@ func _apply_heavy_knockback(enemy: Node) -> void:
 		"warhammer":
 			enemy._pending_knockback = Vector2(facing * 550.0, -260.0)
 
+# GameData.check_weapon_depletion() already reverted her to fist by the time
+# this is called — nothing left to defer, this just plays the "turns back
+# into Glint" glow over top of the already-complete state change. Attached
+# (not scouting) callers only — glint.gd's own scouting-return depletion
+# check deliberately skips this (README: "nothing is shown. He just stays
+# Glint" while scouting).
+func _play_weapon_depleted_glint() -> void:
+	_glint_transform.color = $Glint.current_glow_color()
+	_glint_transform.to_glint(self, $Glint, func(): pass)
+
 func pick_up(item: String) -> void:
 	GameData.add_item(item)
 	HUD.refresh_slots()
+	if GameData.ORE_REGISTRY.has(item) and not GameData.first_ore_tutorial_done:
+		GameData.first_ore_tutorial_done = true
+		HUD.start_first_ore_tutorial(item)
 
 func _input(event) -> void:
 	if event.is_action_pressed("scout_glint"):
@@ -3165,10 +4176,35 @@ func _input(event) -> void:
 				# _process()); if that drains her weapon's HP to 0 she reverts
 				# the normal way (check_weapon_depletion(), called once
 				# scouting fully ends — see glint.gd's _process_scouting()).
+				#
+				# assets/glint — if she actually has a weapon, it turns to
+				# light and becomes Glint (her sprite doesn't flip to fist
+				# until the glow's swap callback, not instantly). He can
+				# still be moved right away regardless (glint_scouting is
+				# already true above) — the light just flies to wherever
+				# he's since gone.
+				if GameData.current_weapon != "fist":
+					_glint_transform.color = $Glint.current_glow_color()
+					# While he's a weapon his (hidden) node sits glued to her,
+					# not at his usual free-floating spot -- snap him there
+					# first so the glow flies to that familiar spot instead of
+					# materializing right on top of her.
+					$Glint.global_position = $Glint.natural_hover_global(self)
+					_glint_transform.to_glint(self, $Glint, func(): _scout_visual_is_fist = true)
 				if not GameData.glint_scout_return_hint_shown:
 					GameData.glint_scout_return_hint_shown = true
 					HUD.show_prompt("Press {scout_glint} again to return to Elana", "scout_return_hint")
 		elif not GameData.glint_scout_returning:
+			# Read his position before the game moves him back (glint.gd's
+			# own beeline-home logic, driven off glint_scout_returning below).
+			var from: Vector2 = $Glint.global_position
+			var weapon_time_left: bool = GameData.current_weapon != "fist" and GameData.glint_hp > 0.0
+			if weapon_time_left:
+				_glint_transform.color = $Glint.current_glow_color()
+				_glint_transform.to_weapon(self, from, func(): _scout_visual_is_fist = false)
+			else:
+				# No time left — comes back as before, no animation.
+				_scout_visual_is_fist = false
 			GameData.glint_scout_returning = true
 			HUD.hide_prompt("scout_return_hint")
 	if event.is_action_pressed("ui_accept"):
@@ -3249,6 +4285,9 @@ func _delay_second_proj(elem: String, dmg: int, dir: Vector2) -> void:
 
 func _start_plunge() -> void:
 	is_plunge_attacking = true
+	# assets/elana_new -- plunge has its own fixed timing too, not
+	# get_attack_cooldown()-based; natural sprite speed, same as heavy_attack().
+	_attack_anim_duration = 0.0
 	_hit_this_swing.clear()
 	var speed = PLUNGE_SPEED_CHAIN if GameData.current_weapon == "chain_claw" else PLUNGE_SPEED
 	velocity.y = speed
@@ -3274,10 +4313,10 @@ func _start_plunge() -> void:
 
 func _on_plunge_land() -> void:
 	is_attacking = true
+	_plunge_landing = true
 	add_camera_trauma(0.9)
 	var dmg = _melee_base_damage(PLUNGE_LAND_MULT)
 	print("[plunge] land | weapon: %s | dmg: %d" % [GameData.current_weapon, dmg])
-	_show_plunge_aoe(global_position)
 	for enemy in get_tree().get_nodes_in_group("enemies"):
 		if _in_plunge_aoe(enemy):
 			var hit_dir = 1 if enemy.global_position.x >= global_position.x else -1
@@ -3289,8 +4328,10 @@ func _on_plunge_land() -> void:
 			_plunge_hit(enemy, hit_dir, dmg)
 			GameData.glint_take_hit(GameData.get_weapon_hit_cost(false))
 	await get_tree().create_timer(0.35).timeout
-	GameData.check_weapon_depletion()
+	if GameData.check_weapon_depletion():
+		_play_weapon_depleted_glint()
 	is_attacking = false
+	_plunge_landing = false
 
 func _in_plunge_aoe(enemy: Node) -> bool:
 	var center = global_position + Vector2(0, 11)
@@ -3354,82 +4395,6 @@ func _get_air_hitbox_size() -> Vector2:
 			size.y += SPEAR_AIR_HEIGHT_BOOST
 	return size
 
-# Flat pixel-square blip left behind during an air dash, sitting right on the
-# dash line (no glow/light, no scatter) — reads as a pixel-art speed trail.
-const AIR_DASH_PIXEL_SIZE: float = 2.0
-
-func _spawn_air_dash_particle(pos: Vector2) -> void:
-	var pixel = ColorRect.new()
-	pixel.size = Vector2(AIR_DASH_PIXEL_SIZE, AIR_DASH_PIXEL_SIZE)
-	pixel.color = Color(0.95, 0.97, 1.0)
-	pixel.z_index = -1
-	get_parent().add_child(pixel)
-	pixel.global_position = pos - Vector2(AIR_DASH_PIXEL_SIZE / 2.0, AIR_DASH_PIXEL_SIZE / 2.0)
-
-	var tween = pixel.create_tween()
-	tween.tween_property(pixel, "modulate:a", 0.0, AIR_DASH_TRAIL_FADE_DURATION)
-	tween.tween_callback(pixel.queue_free)
-
-func _spawn_air_thrust_streak(from: Vector2, to: Vector2) -> void:
-	var line = Line2D.new()
-	line.global_position = from
-	line.add_point(Vector2.ZERO)
-	line.add_point(to - from)
-	line.width = 4.0
-	line.default_color = Color(0.9, 0.95, 1.0, 0.85)
-	line.z_index = 3
-	get_parent().add_child(line)
-	var tween = get_tree().create_tween()
-	tween.tween_property(line, "modulate:a", 0.0, 0.25)
-	tween.tween_callback(line.queue_free)
-
-func _show_plunge_aoe(pos: Vector2) -> void:
-	var poly = Polygon2D.new()
-	var c = GameData.weapon_color
-	poly.color = Color(c.r, c.g, c.b, 0.35)
-	poly.global_position = pos + Vector2(0, 11)
-	poly.z_index = 3
-	match GameData.current_weapon:
-		"warhammer":
-			var pts := PackedVector2Array()
-			for i in 32:
-				var a = (float(i) / 32.0) * TAU
-				pts.append(Vector2(cos(a), sin(a)) * 60.0)
-			poly.polygon = pts
-		"fist":
-			var pts := PackedVector2Array()
-			for i in 16:
-				var a = (float(i) / 16.0) * TAU
-				pts.append(Vector2(cos(a), sin(a)) * 20.0)
-			poly.polygon = pts
-		"spear":
-			var pts := PackedVector2Array()
-			for i in 16:
-				var a = (float(i) / 16.0) * TAU
-				pts.append(Vector2(cos(a), sin(a)) * 35.0)
-			poly.polygon = pts
-		"sword":
-			var fwd = 70.0 * facing
-			poly.polygon = PackedVector2Array([
-				Vector2(0, -20), Vector2(fwd, -20),
-				Vector2(fwd, 20), Vector2(0, 20),
-			])
-		"chain_claw":
-			poly.polygon = PackedVector2Array([
-				Vector2(-40, -8), Vector2(40, -8),
-				Vector2(40, 8), Vector2(-40, 8),
-			])
-		_:
-			var pts := PackedVector2Array()
-			for i in 32:
-				var a = (float(i) / 32.0) * TAU
-				pts.append(Vector2(cos(a), sin(a)) * 55.0)
-			poly.polygon = pts
-	get_parent().add_child(poly)
-	var tween = get_tree().create_tween()
-	tween.tween_property(poly, "modulate:a", 0.0, 0.45)
-	tween.tween_callback(poly.queue_free)
-
 func _plunge_hit(enemy: Node, hit_dir: int, dmg: int) -> void:
 	if enemy.get("hp") == null or enemy.hp <= 0:
 		return
@@ -3482,14 +4447,12 @@ func _plunge_effect(enemy: Node, hit_dir: int, color_rect: ColorRect, orig: Colo
 	match GameData.current_weapon:
 		"warhammer":
 			enemy._pending_knockback = Vector2(hit_dir * 450.0, -200.0)
-			var ind = GameData.make_stun_indicator()
-			enemy.add_child(ind)
+			GameData.show_stun_stars(enemy, 1.2)
 			await get_tree().create_timer(0.2).timeout
 			if is_instance_valid(color_rect): color_rect.color = orig
 			if is_instance_valid(enemy): enemy.velocity.x = 0
 			await get_tree().create_timer(1.0).timeout
 			if is_instance_valid(enemy): enemy.is_stunned = false
-			if is_instance_valid(ind): ind.queue_free()
 		"sword":
 			enemy._pending_knockback = Vector2(facing * 38.0, -105.0)
 			await get_tree().create_timer(0.2).timeout
@@ -3615,14 +4578,11 @@ func _delay_second_elec(dmg: int) -> void:
 func _enemy_center(enemy: Node) -> Vector2:
 	return _enemy_target_pos(enemy) + Vector2(0, -10)
 
-const ELECTRIC_BOLT_FRAMES = [
-	"res://projectiles/electric_bolt1.png",
-	"res://projectiles/electric_bolt2.png",
-	"res://projectiles/electric_bolt3.png",
-]
-
-const ELECTRIC_BOLT_NATIVE_WIDTH: float = 24.0
-const ELECTRIC_BOLT_NATIVE_HEIGHT: float = 16.0
+const ELEC_BOLT_NATIVE_WIDTH: float = 24.0
+const ELEC_BOLT_NATIVE_HEIGHT: float = 16.0
+const ELEC_BOLT_FRAME_COUNT: int = 4
+const ELEC_BOLT_FRAME_INTERVAL: float = 0.05
+const ELEC_BOLT_VISIBLE_DURATION: float = 0.25
 
 # Elec is an instant hitscan zap (no travel time like fire/frost) — the bolt
 # sprite is repeated end-to-end at native scale along the strike path
@@ -3630,39 +4590,70 @@ const ELECTRIC_BOLT_NATIVE_HEIGHT: float = 16.0
 # sprite's width, the leftover space gets one cropped partial segment instead
 # of compressing every segment's spacing to fit evenly.
 func _draw_elec_bolt(from: Vector2, to: Vector2) -> void:
-	var frames = SpriteFrames.new()
-	frames.add_animation("spark")
-	frames.set_animation_loop("spark", true)
-	frames.set_animation_speed("spark", 12.0)
-	for path in ELECTRIC_BOLT_FRAMES:
-		frames.add_frame("spark", load(path))
-
 	var diff = to - from
 	var dist = diff.length()
 	var angle = diff.angle()
 	var dir = diff.normalized() if dist > 0.0 else Vector2.RIGHT
-	var full_segments = int(dist / ELECTRIC_BOLT_NATIVE_WIDTH)
-	var leftover = dist - float(full_segments) * ELECTRIC_BOLT_NATIVE_WIDTH
+	var full_segments = int(dist / ELEC_BOLT_NATIVE_WIDTH)
+	var leftover = dist - float(full_segments) * ELEC_BOLT_NATIVE_WIDTH
 
+	var segments: Array[AnimatedSprite2D] = []
 	for i in full_segments:
-		var pos = from + dir * (ELECTRIC_BOLT_NATIVE_WIDTH * (float(i) + 0.5))
-		_spawn_elec_bolt_segment(frames, pos, angle)
+		var pos = from + dir * (ELEC_BOLT_NATIVE_WIDTH * (float(i) + 0.5))
+		segments.append(_spawn_elec_bolt_segment(pos, angle))
 
 	if leftover > 1.0:
-		var cropped_frames = SpriteFrames.new()
-		cropped_frames.add_animation("spark")
-		cropped_frames.set_animation_loop("spark", true)
-		cropped_frames.set_animation_speed("spark", 12.0)
-		for path in ELECTRIC_BOLT_FRAMES:
-			var atlas = AtlasTexture.new()
-			atlas.atlas = load(path)
-			atlas.region = Rect2(0, 0, leftover, ELECTRIC_BOLT_NATIVE_HEIGHT)
-			cropped_frames.add_frame("spark", atlas)
-		var pos = from + dir * (ELECTRIC_BOLT_NATIVE_WIDTH * float(full_segments) + leftover / 2.0)
-		_spawn_elec_bolt_segment(cropped_frames, pos, angle)
+		var pos = from + dir * (ELEC_BOLT_NATIVE_WIDTH * float(full_segments) + leftover / 2.0)
+		segments.append(_spawn_elec_bolt_segment(pos, angle, leftover))
 
+	# Traveling-spark look (assets/elemental_attacks/README.md step 5): piece
+	# j shows frame (n + j*3) % 4, n rising by 1 every 50ms — fire-and-forget,
+	# not awaited, so _draw_elec_bolt() itself stays synchronous for its
+	# chain-lightning/Storm/Glint's Chain callers.
+	_animate_elec_bolt_segments(segments)
 	_spawn_elec_bolt_glow(from + diff * 0.5, angle, dist)
 	_spawn_elec_impact_glow(to)
+
+func _spawn_elec_bolt_segment(pos: Vector2, angle: float, crop_width: float = -1.0) -> AnimatedSprite2D:
+	var sprite = AnimatedSprite2D.new()
+	if crop_width > 0.0:
+		# Every piece starts and ends in the middle of its side, so cropping
+		# from each frame's own leading edge keeps that join intact — only
+		# the piece's trailing/far end is the one actually cut short.
+		var cropped_frames = SpriteFrames.new()
+		cropped_frames.set_animation_loop("default", true)
+		var tex = load("res://assets/elemental_attacks/elec_bolt.png")
+		for i in ELEC_BOLT_FRAME_COUNT:
+			var atlas = AtlasTexture.new()
+			atlas.atlas = tex
+			atlas.region = Rect2(float(i) * ELEC_BOLT_NATIVE_WIDTH, 0, crop_width, ELEC_BOLT_NATIVE_HEIGHT)
+			atlas.filter_clip = true
+			cropped_frames.add_frame("default", atlas)
+		sprite.sprite_frames = cropped_frames
+	else:
+		sprite.sprite_frames = ElementArt.frames("elec_bolt")
+	sprite.animation = "default"
+	sprite.centered = true
+	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	sprite.global_position = pos
+	sprite.rotation = angle
+	sprite.z_index = 10
+	get_tree().current_scene.add_child(sprite)
+	var tween := sprite.create_tween()
+	tween.tween_property(sprite, "modulate:a", 0.0, ELEC_BOLT_VISIBLE_DURATION)
+	tween.tween_callback(sprite.queue_free)
+	return sprite
+
+func _animate_elec_bolt_segments(segments: Array[AnimatedSprite2D]) -> void:
+	var n := 0
+	var elapsed := 0.0
+	while elapsed < ELEC_BOLT_VISIBLE_DURATION:
+		for j in segments.size():
+			if is_instance_valid(segments[j]):
+				segments[j].frame = (n + j * 3) % ELEC_BOLT_FRAME_COUNT
+		await get_tree().create_timer(ELEC_BOLT_FRAME_INTERVAL).timeout
+		elapsed += ELEC_BOLT_FRAME_INTERVAL
+		n += 1
 
 # Linear fill instead of radial — fades only across the bolt's thickness
 # (top-to-bottom of the texture) and stays uniformly bright along its full
@@ -3745,18 +4736,6 @@ func _spawn_elec_radial_light(pos: Vector2, start_scale: float, end_scale: float
 	tween.set_parallel(false)
 	tween.tween_callback(light.queue_free)
 
-func _spawn_elec_bolt_segment(frames: SpriteFrames, pos: Vector2, angle: float) -> void:
-	var sprite = AnimatedSprite2D.new()
-	sprite.sprite_frames = frames
-	sprite.global_position = pos
-	sprite.rotation = angle
-	sprite.z_index = 10
-	sprite.play("spark")
-	get_tree().current_scene.add_child(sprite)
-	var tween := sprite.create_tween()
-	tween.tween_property(sprite, "modulate:a", 0.0, 0.25)
-	tween.tween_callback(sprite.queue_free)
-
 # range_level drives how far each hop can reach -- shared by TWO unrelated
 # chain-lightning systems that both call this (Glint's melee-triggered
 # "Chain" passive AND the elemental tree's own "Chain Lightning" stat on
@@ -3811,8 +4790,13 @@ func _herb_fire_blast() -> void:
 			# "enemies"-group member declares it (e.g. hollowfang.gd).
 			if "_pending_knockback" in enemy:
 				enemy._pending_knockback = (enemy.global_position - global_position).normalized() * 75.0 + Vector2(0.0, -30.0)
-	_spawn_fire_blast_sprite(global_position + Vector2(0, -5))
-	_spawn_fire_explosion_glow(global_position + Vector2(0, -5))
+	# z=2: drawn in front of Elana/her aura/enemies (all default to 0) — she's
+	# covered at first, then the blast opens from the middle and reveals her
+	# again (assets/elemental_attacks/README.md step 2). ART's own offset
+	# (-40, half the picture's height) already assumes it's anchored at her
+	# feet, not her mid-body origin — LADDER_FEET_OFFSET below is that same
+	# feet point used elsewhere in this file.
+	ElementArt.once(get_parent(), global_position + Vector2(0, LADDER_FEET_OFFSET), "fire_blast", 2)
 
 # ── 2. Ice Wall — herbElementalFrost ───────────────────────────────────────────────────
 
@@ -3821,7 +4805,9 @@ func _herb_ice_wall() -> void:
 		return
 	var wall = preload("res://ice_wall.gd").new()
 	wall.hp = float(GameData.get_magic_damage()) * 2.0
-	wall.global_position = global_position + Vector2(facing * 16.0, 0.0)
+	# ART's "ice_wall"/"ice_wall_form" offset (-24, half the picture's
+	# height) assumes it grows from her feet, not her mid-body origin.
+	wall.global_position = global_position + Vector2(facing * 16.0, LADDER_FEET_OFFSET)
 	get_parent().add_child(wall)
 
 # ── 3. Storm — herbElementalElec ──────────────────────────────────────────────────────
@@ -3879,59 +4865,24 @@ func _herb_flash_stun() -> void:
 			cr.color = Color(1.0, 1.0, 0.3)
 			get_tree().create_timer(3.0).timeout.connect(func():
 				if is_instance_valid(enemy): cr.color = enemy.original_color)
-		var stun_indicator = GameData.make_stun_indicator()
-		enemy.add_child(stun_indicator)
-		get_tree().create_timer(3.0).timeout.connect(func():
-			if is_instance_valid(stun_indicator): stun_indicator.queue_free())
+		GameData.show_stun_stars(enemy, 3.0)
 	_show_circle_flash(global_position, 200.0, Color(1.0, 1.0, 0.5, 0.35))
 
 # ── 5. Life Barrier — Heal Herb ───────────────────────────────────────────────────
-
-func _make_barrier_circle_texture() -> GradientTexture2D:
-	var gradient = Gradient.new()
-	gradient.colors = PackedColorArray([Color(1, 1, 1, 0.9), Color(1, 1, 1, 0.0)])
-	var tex = GradientTexture2D.new()
-	tex.gradient = gradient
-	tex.width = 48
-	tex.height = 48
-	tex.fill = GradientTexture2D.FILL_RADIAL
-	tex.fill_from = Vector2(0.5, 0.5)
-	tex.fill_to = Vector2(1, 0.5)
-	return tex
-
-# Same radial gradient, but transparent → opaque → transparent, so only a
-# thin ring near the outer edge shows instead of a filled disc.
-func _make_ring_texture() -> GradientTexture2D:
-	var gradient = Gradient.new()
-	gradient.offsets = PackedFloat32Array([0.0, 0.72, 0.82, 0.92, 1.0])
-	gradient.colors = PackedColorArray([
-		Color(1, 1, 1, 0.0),
-		Color(1, 1, 1, 0.0),
-		Color(1, 1, 1, 0.9),
-		Color(1, 1, 1, 0.9),
-		Color(1, 1, 1, 0.0),
-	])
-	var tex = GradientTexture2D.new()
-	tex.gradient = gradient
-	tex.width = 48
-	tex.height = 48
-	tex.fill = GradientTexture2D.FILL_RADIAL
-	tex.fill_from = Vector2(0.5, 0.5)
-	tex.fill_to = Vector2(1, 0.5)
-	return tex
 
 func _start_life_barrier() -> void:
 	if not GameData.is_skill_unlocked("life_barrier_skill") or _life_barrier_active:
 		return
 	_life_barrier_active = true
 	GameData.herb_drain_multiplier = 2.0
-	_life_barrier_visual.visible = true
+	_life_barrier_visual.aura = _herb_aura
+	_life_barrier_visual.start()
 
 func _stop_life_barrier() -> void:
 	_life_barrier_active = false
 	if GameData.herb_drain_multiplier == 2.0:
 		GameData.herb_drain_multiplier = 1.0
-	_life_barrier_visual.visible = false
+	_life_barrier_visual.stop()
 
 # ── 6. Blood Fury — Power Herb ─────────────────────────────────────────────────────
 
@@ -3943,12 +4894,13 @@ func _herb_blood_fury() -> void:
 		GameData.damage_multiplier /= 2.0
 		if GameData.herb_drain_multiplier == 1.5:
 			GameData.herb_drain_multiplier = 1.0
-		_blood_fury_visual.visible = false
+		_blood_fury_visual.stop()
 	else:
 		_blood_fury_active = true
 		GameData.damage_multiplier *= 2.0
 		GameData.herb_drain_multiplier = 1.5
-		_blood_fury_visual.visible = true
+		_blood_fury_visual.aura = _herb_aura
+		_blood_fury_visual.start()
 
 # ── Shared visual helper ───────────────────────────────────────────────────────
 
@@ -3966,62 +4918,3 @@ func _show_circle_flash(pos: Vector2, radius: float, color: Color) -> void:
 	var tween := get_tree().create_tween()
 	tween.tween_property(poly, "modulate:a", 0.0, 0.35)
 	tween.tween_callback(poly.queue_free)
-
-const FIRE_BLAST_FRAMES = [
-	"res://fire_charged_attack/F0.png",
-	"res://fire_charged_attack/F1.png",
-	"res://fire_charged_attack/F2.png",
-	"res://fire_charged_attack/F3.png",
-	"res://fire_charged_attack/F4.png",
-	"res://fire_charged_attack/F5.png",
-	"res://fire_charged_attack/F6.png",
-	"res://fire_charged_attack/F7.png",
-]
-
-func _spawn_fire_blast_sprite(pos: Vector2) -> void:
-	var frames = SpriteFrames.new()
-	frames.add_animation("blast")
-	frames.set_animation_loop("blast", false)
-	frames.set_animation_speed("blast", 14.0)
-	for path in FIRE_BLAST_FRAMES:
-		frames.add_frame("blast", load(path))
-	var sprite = AnimatedSprite2D.new()
-	sprite.sprite_frames = frames
-	sprite.global_position = pos
-	sprite.z_index = 3
-	sprite.animation_finished.connect(sprite.queue_free)
-	get_parent().add_child(sprite)
-	sprite.play("blast")
-
-# Same red-hot/yellow-fade radial burst as the thrown fireball's impact
-# glow, just bigger — sized to roughly cover Fire Blast's own AOE radius.
-func _spawn_fire_explosion_glow(pos: Vector2) -> void:
-	var gradient = Gradient.new()
-	gradient.offsets = PackedFloat32Array([0, 0.35, 1])
-	gradient.colors = PackedColorArray([
-		Color(3.0, 0.45, 0.15, 1),
-		Color(3.0, 2.7, 0.6, 0.6),
-		Color(3.0, 2.7, 0.6, 0),
-	])
-	var tex = GradientTexture2D.new()
-	tex.gradient = gradient
-	tex.fill = GradientTexture2D.FILL_RADIAL
-	tex.fill_from = Vector2(0.5, 0.5)
-	tex.fill_to = Vector2(1, 0.5)
-	tex.width = 128
-	tex.height = 128
-
-	var light = PointLight2D.new()
-	light.texture = tex
-	light.color = Color.WHITE
-	light.energy = 3.0
-	light.texture_scale = 0.5
-	light.global_position = pos
-	light.z_index = 3
-	get_parent().add_child(light)
-	var tween := light.create_tween()
-	tween.set_parallel(true)
-	tween.tween_property(light, "energy", 0.0, 0.5)
-	tween.tween_property(light, "texture_scale", 1.0, 0.5)
-	tween.set_parallel(false)
-	tween.tween_callback(light.queue_free)

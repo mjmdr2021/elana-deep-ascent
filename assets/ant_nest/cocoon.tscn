@@ -1,0 +1,29 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://assets/ant_nest/nest_breakable.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/ant_nest/sprites/cocoon_break.png" id="2"]
+
+[sub_resource type="RectangleShape2D" id="s"]
+size = Vector2(12, 29)
+
+[node name="Cocoon" type="Area2D"]
+script = ExtResource("1")
+keep_last_frame = true
+
+[node name="Sprite" type="Sprite2D" parent="."]
+texture_filter = 1
+texture = ExtResource("2")
+offset = Vector2(0, 30)
+hframes = 14
+
+[node name="Shape" type="CollisionShape2D" parent="."]
+position = Vector2(0, 21)
+shape = SubResource("s")
+
+[node name="Hurtbox" type="Area2D" parent="."]
+collision_layer = 4
+collision_mask = 8
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Hurtbox"]
+position = Vector2(0, 21)
+shape = SubResource("s")

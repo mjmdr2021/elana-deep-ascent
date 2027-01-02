@@ -638,11 +638,13 @@ func _spit_out(elana: Node) -> void:
 # position once he arrives. Camera shakes on impact and a stun-stars
 # indicator shows for the whole stuck window (2026-08-23, user explicit:
 # "when toung pull and cc hits wall, make the camera shake too" / "when
-# stunned. show the stars") -- GameData.make_stun_indicator() is the same
-# "★★★" label hit_handler.gd's own weapon-stun already uses, reused here
-# rather than a new visual, even though this isn't the weapon-stun system
-# (see the comment above about why -- this is purely visual, doesn't touch
-# is_stunned/his own stun-immunity).
+# stunned. show the stars") -- GameData.show_stun_stars() is the same call
+# hit_handler.gd's own weapon-stun uses, reused here rather than a new
+# visual, even though this isn't the weapon-stun system (see the comment
+# above about why -- this is purely visual, doesn't touch is_stunned/his
+# own stun-immunity). He has no real sprite yet (ColorRect placeholder), so
+# this won't actually show anything on screen until he gets one --
+# show_stun_stars() no-ops without a Sprite2D/AnimatedSprite2D to anchor to.
 func _do_tongue_wall_stick(wall_point: Vector2, visual: Line2D) -> void:
 	var target_pos: Vector2 = wall_point - Vector2(tongue_pull_wall_stick_gap * direction, 0.0)
 	var tween := create_tween()
@@ -660,12 +662,8 @@ func _do_tongue_wall_stick(wall_point: Vector2, visual: Line2D) -> void:
 	if not is_instance_valid(self):
 		return
 	_shake_player_camera(0.4)
-	var stun_indicator: Label = GameData.make_stun_indicator()
-	add_child(stun_indicator)
+	GameData.show_stun_stars(self, tongue_pull_miss_stuck_duration)
 	_start_rain_of_rocks(global_position, tongue_pull_miss_stuck_duration)
-	await get_tree().create_timer(tongue_pull_miss_stuck_duration).timeout
-	if is_instance_valid(stun_indicator):
-		stun_indicator.queue_free()
 
 # Shared by Leap Drop's landing and Tongue Pull's wall-hit -- add_camera_
 # trauma() is a public method on Elana herself (elana.gd), not a global, so
@@ -828,7 +826,7 @@ func _spawn_rock(center: Vector2) -> void:
 
 func _update_hp_bar() -> void:
 	_hp_fill.size.x = clamp(hp / float(max_hp), 0.0, 1.0) * _hp_bg.size.x
-	_hp_bar.visible = GameData.show_hp_bars and hp < max_hp
+	_hp_bar.visible = false  # retired in favor of the top-of-screen boss bar
 
 func apply_boss_damage(damage: int) -> void:
 	if hp <= 0:
@@ -841,7 +839,7 @@ func apply_boss_damage(damage: int) -> void:
 	# every _do_croak(), only ever adds up while _is_croaking is true.
 	if _is_croaking:
 		_croak_damage_taken += damage
-	GameData.spawn_crit_aware_damage_number(damage, global_position)
+	GameData.spawn_crit_aware_damage_number(damage, global_position, self)
 	_flash_hit()
 	if hp <= 0:
 		_die()

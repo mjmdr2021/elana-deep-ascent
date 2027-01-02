@@ -677,7 +677,7 @@ func _do_boulder_hurl() -> void:
 
 func _update_hp_bar() -> void:
 	_hp_fill.size.x = clamp(hp / float(max_hp), 0.0, 1.0) * _hp_bg.size.x
-	_hp_bar.visible = GameData.show_hp_bars and hp < max_hp
+	_hp_bar.visible = false  # retired in favor of the top-of-screen boss bar
 
 # Shows Rock Shield (2026-08-24, user: "show graniteus rock armor too") --
 # same gold shield-bar visual just added to Wyrmbat, stacked above his own
@@ -708,7 +708,7 @@ func apply_boss_damage(damage: int) -> void:
 		remaining -= absorbed
 	if remaining > 0.0:
 		hp -= remaining
-	GameData.spawn_crit_aware_damage_number(damage, global_position)
+	GameData.spawn_crit_aware_damage_number(damage, global_position, self)
 	_flash_hit()
 	if hp <= 0:
 		_die()
@@ -749,4 +749,17 @@ func on_plunge_hit(attacker: Node, hit_direction: int, damage: int) -> bool:
 func _die() -> void:
 	GameData.mark_removed(get_tree().current_scene.scene_file_path, name)
 	GameData.gain_xp(xp_reward)
+	_end_twins_fight_if_both_dead()
 	queue_free()
+
+# The twin fight (this + wyrmbat.gd, "fully independent" of each other, no
+# shared HP) only really ends once BOTH halves are down -- reset_boss_camera()
+# here unconditionally would unlock the camera/hide the top boss bar the
+# instant the first twin dies, while the other is still very much fighting.
+# Wyrmbat's own _die() has the mirror check, so whichever one dies second is
+# the one that actually clears boss_zoom_active.
+func _end_twins_fight_if_both_dead() -> void:
+	for b in get_tree().get_nodes_in_group("bosses"):
+		if b.name == "Wyrmbat" and is_instance_valid(b) and b.hp > 0:
+			return
+	GameData.reset_boss_camera()

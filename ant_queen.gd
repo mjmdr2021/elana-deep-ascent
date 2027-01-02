@@ -50,21 +50,25 @@ extends "res://enemy.gd"
 
 const EGG_SCENE = preload("res://ant_egg.tscn")
 const SHELLBACK_SCENE = preload("res://shellback.tscn")
-const HARDEN_TINT: Color = Color(1.6, 1.6, 0.6, 1.0)
+
+@onready var _art: AntQueenArt = $AntQueenArt
 
 var armor_hp: float = 0.0
 var _egg_timer: float = 0.0
 var _harden_timer: float = 0.0
-var _base_modulate: Color
 var _spawned_half_hp_reinforcement: bool = false
 var _spawned_quarter_hp_reinforcement: bool = false
+# Set by _lay_egg(), consumed once art.egg_out(where) actually fires — the
+# real egg isn't created until then, matching assets/ant_queen/README.md's
+# "listen to egg_out for the right moment to make the real egg."
+var _pending_egg_spot: Vector2 = Vector2.ZERO
 
 func _ready() -> void:
 	enemy_type = GameData.EnemyType.STATIONARY
 	super._ready()
-	_base_modulate = modulate
 	_egg_timer = egg_lay_interval
 	_harden_timer = harden_cooldown
+	_art.egg_out.connect(_on_egg_out)
 
 # base_enemy.gd's shared hp_regen is gated by regen_delay_timer, which any
 # hit (hit_handler.gd) or burn/poison tick resets to 3s, pausing regen
@@ -124,16 +128,23 @@ const EGG_SPAWN_ATTEMPTS: int = 6
 const EGG_GROUND_CHECK_MARGIN: float = 4.0
 
 # Capped at max_eggs concurrent (checked by the caller before this ever
-# runs) — lays on schedule otherwise. Y is her bottom edge (derived from the
-# actual collision shape's height, not a hardcoded offset) — ground level,
-# not dead-center. X is randomized within egg_lay_spread each time, not a
-# fixed spot every egg — terrain-checked so that randomization can't drop
-# one inside a wall.
+# runs) — lays on schedule otherwise. Y is her bottom edge (the Belly
+# collision shape's own bottom, 32px below her origin — see ant_queen.tscn)
+# — ground level, not dead-center. X is randomized within egg_lay_spread
+# each time, not a fixed spot every egg — terrain-checked so that
+# randomization can't drop one inside a wall. Only picks and remembers the
+# spot; the real egg isn't made until _on_egg_out() (see art.lay()).
 func _lay_egg() -> void:
-	var half_height: float = ($CollisionShape2D.shape as RectangleShape2D).size.y / 2.0
+	var half_height: float = 32.0
 	var spawn_global: Vector2 = _find_clear_egg_spot(half_height)
 	if spawn_global == Vector2.INF:
 		return  # every attempt landed in terrain this cycle — try again next interval
+	_pending_egg_spot = spawn_global
+	_art.lay()
+
+# where = the point in the world the egg leaves her from (art.EGG_PLACE).
+# The egg flies from there to the ground spot _lay_egg() already picked.
+func _on_egg_out(where: Vector2) -> void:
 	var egg = EGG_SCENE.instantiate()
 	egg.hatch_time = egg_hatch_time
 	egg.hatch_vicinity_radius = egg_hatch_vicinity_radius
@@ -142,7 +153,8 @@ func _lay_egg() -> void:
 	# child of get_parent() (a sibling of the Queen), not a child of the
 	# Queen itself, so its local space needs to be relative to that same
 	# shared parent — same pattern hollowfang.gd's rocks/spits/spikes use.
-	egg.position = get_parent().to_local(spawn_global)
+	egg.position = get_parent().to_local(_pending_egg_spot)
+	egg.fly_from = get_parent().to_local(where)
 	egg.skip_removed_check = true
 	get_parent().call_deferred("add_child", egg)
 
@@ -164,11 +176,21 @@ func _find_clear_egg_spot(half_height: float) -> Vector2:
 			return candidate
 	return Vector2.INF
 
+# hit_handler.gd's opt-in lingering-death hook — see its own comment. Her
+# death animation (AntQueenArt.TIMES.death) runs ~1.57s; the generic 0.5s
+# default would cut "the last picture stays" off mid-animation.
+func death_linger_time() -> float:
+	var total := 0.0
+	for t in AntQueenArt.TIMES.death:
+		total += t
+	return total
+
 # Generic hit_handler.gd hook (any enemy can implement this to react to its
 # own death) — permanent reward, not tied to the mandatory-boss Blessing
 # track: halves incoming damage from anything tagged "hazards" from here on
 # (see GameData.ant_queen_defeated / elana.gd's take_damage()).
 func on_death() -> void:
+	_art.die()
 	GameData.ant_queen_defeated = true
 	GameData.spawn_float_text("Hazard Resist +50%!", global_position, Color(0.9, 0.8, 0.3))
 	# Any of her own eggs still around get freed with her — an egg's hatch
@@ -187,21 +209,48 @@ func _tick_harden(delta: float) -> void:
 
 func _trigger_harden() -> void:
 	armor_hp = armor_max_hp
-	modulate = HARDEN_TINT
+	_art.harden()
 
 func _break_harden() -> void:
 	armor_hp = 0.0
-	modulate = _base_modulate
+	_art.break_armor()
 
 # Generic hit_handler.gd hook, same one shield_bearer.gd uses for its
 # shield — fully absorbs into armor_hp instead of a partial reduction.
+# Also the one choke point every real hit (armored or not) passes through,
+# so it doubles as where the visual hit() plays — regen never comes through
+# here, only actual incoming damage.
 func modify_incoming_damage(_hit_direction: int, damage: int) -> int:
+	_art.hit(_closest_hurtbox_point())
 	if armor_hp > 0.0:
 		armor_hp -= damage
 		if armor_hp <= 0.0:
 			_break_harden()
 		return 0
 	return damage
+
+# hit_handler.gd doesn't have the actual weapon-hitbox position (melee
+# attacks pass attacker=Elana herself, not a hitbox node — see elana.gd's
+# on_hit() call sites), and the art's own hit() explicitly asks not to use
+# her own position or Elana's. Approximates "the point of her hurtbox
+# closest to the attacker" by clamping Elana's current position onto
+# whichever of the two hurtbox rects (Belly/Head, see ant_queen.tscn) is
+# nearer — a point ON the queen, picked by where the attack is coming from.
+const BELLY_RECT := Rect2(-70.0, -51.0, 140.0, 83.0)
+const HEAD_RECT := Rect2(-126.0, 0.0, 40.0, 32.0)
+
+func _closest_point_on_rect(r: Rect2, p: Vector2) -> Vector2:
+	return Vector2(clampf(p.x, r.position.x, r.end.x), clampf(p.y, r.position.y, r.end.y))
+
+func _closest_hurtbox_point() -> Vector2:
+	var player = get_tree().get_first_node_in_group("player")
+	if player == null:
+		return Vector2.INF
+	var local_p: Vector2 = to_local(player.global_position)
+	var a := _closest_point_on_rect(BELLY_RECT, local_p)
+	var b := _closest_point_on_rect(HEAD_RECT, local_p)
+	var best := a if local_p.distance_to(a) <= local_p.distance_to(b) else b
+	return to_global(best)
 
 func _check_reinforcement_thresholds() -> void:
 	if not _spawned_half_hp_reinforcement and hp <= max_hp * 0.5:

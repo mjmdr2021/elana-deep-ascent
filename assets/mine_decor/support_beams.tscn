@@ -1,0 +1,19 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Texture2D" path="res://assets/mine_decor/sprites/support_beams.png" id="1"]
+
+[sub_resource type="RectangleShape2D" id="s"]
+size = Vector2(64, 4)
+
+[node name="SupportBeams" type="StaticBody2D"]
+collision_layer = 1
+
+[node name="Sprite" type="Sprite2D" parent="."]
+texture_filter = 1
+texture = ExtResource("1")
+offset = Vector2(0, -16)
+
+[node name="Shape" type="CollisionShape2D" parent="."]
+position = Vector2(0, -30)
+shape = SubResource("s")
+one_way_collision = true

@@ -99,6 +99,12 @@ fill_to = Vector2(1, 0.5)
 [node name="Enemy" type="CharacterBody2D" unique_id=792037192]
 collision_layer = 2
 script = ExtResource("1_7k104")
+ant_type = "normal_ant"
+attack_hit_frame = 3
+alt_attack_anim = "leap"
+alt_attack_hit_frame = 3
+alt_attack_reach_bonus = 9.0
+walk_normal_speed = 40.0
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="." unique_id=1727898149]
 shape = SubResource("RectangleShape2D_7xaro")
@@ -161,7 +167,7 @@ color = Color(0.42163658, 0, 0.129971, 1)
 script = ExtResource("2_4gyqm")
 
 [node name="AnimatedSprite2D" type="AnimatedSprite2D" parent="." unique_id=1381496649]
-position = Vector2(0, -8)
+position = Vector2(0, 8)
 sprite_frames = SubResource("SpriteFrames_qku5p")
 animation = &"attack"
 frame_progress = 0.034470353

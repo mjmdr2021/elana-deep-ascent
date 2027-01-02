@@ -1,0 +1,27 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://assets/cave_air/cave_air.gd" id="1"]
+[ext_resource type="Shader" path="res://assets/cave_air/fog.gdshader" id="2"]
+[ext_resource type="Shader" path="res://assets/cave_air/dust.gdshader" id="3"]
+
+[sub_resource type="ShaderMaterial" id="1"]
+resource_local_to_scene = true
+shader = ExtResource("2")
+
+[sub_resource type="ShaderMaterial" id="2"]
+resource_local_to_scene = true
+shader = ExtResource("3")
+
+[node name="CaveAir" type="Node2D" groups=["cave_air"]]
+script = ExtResource("1")
+
+[node name="Fog" type="ColorRect" parent="."]
+mouse_filter = 2
+material = SubResource("1")
+
+[node name="Copy" type="BackBufferCopy" parent="."]
+copy_mode = 2
+
+[node name="Dust" type="ColorRect" parent="."]
+mouse_filter = 2
+material = SubResource("2")

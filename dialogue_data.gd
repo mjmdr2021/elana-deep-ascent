@@ -18,9 +18,10 @@ const SPEAKER_TAGS: Dictionary = {
 }
 
 # ── Opening Cutscene (elana.gd, _start_intro_cutscene) ──────────────────────
+# assets/intro_scene -- "Where am I?" dropped here; WALL_AND_GLINT's own
+# opening line says it again right after the wall touch below.
 const INTRO_PART1: Array = [
-	{"speaker": "Elana", "text": "Where am I?"},
-	{"speaker": "Elana", "text": "I have to go back to the colony."},
+	{"speaker": "Elana", "text": "What happened?"},
 ]
 const INTRO_PART2: Array = [
 	{"speaker": "Elana", "text": "No! I'm trapped!"},

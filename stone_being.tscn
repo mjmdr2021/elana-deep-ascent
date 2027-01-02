@@ -4,7 +4,7 @@
 [ext_resource type="Texture2D" path="res://assets/cave_rock_face_34x48.png" id="2_rockface"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_stone"]
-size = Vector2(32, 48)
+size = Vector2(92, 48)
 
 [node name="StoneBeing" type="Area2D"]
 collision_layer = 0
@@ -12,6 +12,7 @@ collision_mask = 2
 script = ExtResource("1_stone")
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+position = Vector2(-30, 0)
 shape = SubResource("RectangleShape2D_stone")
 
 [node name="ColorRect" type="ColorRect" parent="."]

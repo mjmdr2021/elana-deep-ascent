@@ -1,0 +1,17 @@
+[remap]
+
+importer="font_data_bmfont"
+type="FontFile"
+uid="uid://bo7daedv5j2uc"
+path="res://.godot/imported/title_font.fnt-c7c11ae5632ed5765b790b9c5ed714b9.fontdata"
+
+[deps]
+
+source_file="res://assets/ui_windows/moleman_trade/title_font.fnt"
+dest_files=["res://.godot/imported/title_font.fnt-c7c11ae5632ed5765b790b9c5ed714b9.fontdata"]
+
+[params]
+
+fallbacks=[]
+compress=true
+scaling_mode=2

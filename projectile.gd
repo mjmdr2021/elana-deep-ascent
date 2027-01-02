@@ -10,7 +10,10 @@ var _slow_timer: float = 0.0
 func _ready():
 	add_to_group("enemy_projectiles")
 	body_entered.connect(_on_body_entered)
-	$Sprite2D.rotation = aim_direction.angle()
+	var sprite = AnimatedSprite2D.new()
+	ElementArt.setup(sprite, "enemy_shot")
+	sprite.rotation = aim_direction.angle()
+	add_child(sprite)
 	if GameData.danger_sense_active_timer > 0.0:
 		apply_slow(GameData.DANGER_SENSE_SLOW_FACTOR, GameData.danger_sense_active_timer)
 

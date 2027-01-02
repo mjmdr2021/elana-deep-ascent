@@ -30,6 +30,8 @@ const ITEM_ICONS = {
 	"ore2": "res://assets/ui_windows/item_icons/icon_chain_claw_ore.png",
 	"ore3": "res://assets/ui_windows/item_icons/icon_spear_ore.png",
 	"ore4": "res://assets/ui_windows/item_icons/icon_warhammer_ore.png",
+	"respecElana": "res://assets/ui_windows/item_icons/icon_elana_respec.png",
+	"respecGlint": "res://assets/ui_windows/item_icons/icon_glint_respec.png",
 }
 
 const ITEM_COLORS = {
@@ -63,6 +65,68 @@ var _cooldown_overlay: ColorRect
 var _quickslot_view: Control
 var _quickslot_selected: bool = false
 var _inventory_bg: TextureRect
+
+# First-ore-pickup tutorial highlight (HUD.start_first_ore_tutorial()) — a
+# pulsing blue particle border around this slot while it waits for the
+# player to feed the ore to Glint. Plain CPUParticles2D strips along the
+# slot's 4 edges (Control children accept Node2D CanvasItems fine), pulsed
+# via a looping Tween on the shared wrapper's modulate alpha rather than
+# per-particle, since CPUParticles2D has no amount_ratio to animate.
+const ORE_HIGHLIGHT_COLOR := Color(0.45, 0.75, 1.0)
+
+# Additive blend so the sparkles actually glow against the slot's dark
+# background instead of just looking like flat blue dots.
+static var _glow_material: CanvasItemMaterial
+
+var _ore_highlight_root: Node2D
+var _ore_highlight_tween: Tween
+
+func add_ore_highlight() -> void:
+	if _ore_highlight_root != null:
+		return
+	if _glow_material == null:
+		_glow_material = CanvasItemMaterial.new()
+		_glow_material.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	_ore_highlight_root = Node2D.new()
+	_ore_highlight_root.z_index = 5
+	add_child(_ore_highlight_root)
+	# Bands straddle each edge (extending a few px outside the slot too) so
+	# the glow reads as a thick ring framing the whole slot, not a thin line
+	# traced on top of it.
+	var edges := [
+		[Vector2(28, 0), Vector2(64, 20)],   # top
+		[Vector2(28, 56), Vector2(64, 20)],  # bottom
+		[Vector2(0, 28), Vector2(20, 64)],   # left
+		[Vector2(56, 28), Vector2(20, 64)],  # right
+	]
+	for edge in edges:
+		var p := CPUParticles2D.new()
+		p.position = edge[0]
+		p.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
+		p.emission_rect_extents = edge[1] * 0.5
+		p.amount = 28
+		p.lifetime = 1.1
+		p.preprocess = 1.1
+		p.spread = 180.0
+		p.gravity = Vector2.ZERO
+		p.initial_velocity_min = 8.0
+		p.initial_velocity_max = 24.0
+		p.scale_amount_min = 3.0
+		p.scale_amount_max = 5.5
+		p.color = ORE_HIGHLIGHT_COLOR
+		p.material = _glow_material
+		_ore_highlight_root.add_child(p)
+	_ore_highlight_tween = create_tween().set_loops()
+	_ore_highlight_tween.tween_property(_ore_highlight_root, "modulate:a", 1.0, 0.5)
+	_ore_highlight_tween.tween_property(_ore_highlight_root, "modulate:a", 0.35, 0.5)
+
+func remove_ore_highlight() -> void:
+	if _ore_highlight_tween != null:
+		_ore_highlight_tween.kill()
+		_ore_highlight_tween = null
+	if _ore_highlight_root != null:
+		_ore_highlight_root.queue_free()
+		_ore_highlight_root = null
 
 # Flat-color fallback for quickslot items with no real icon art (e.g. respec
 # potions) — quickslot.tscn's set_item() only takes a texture, no color-rect

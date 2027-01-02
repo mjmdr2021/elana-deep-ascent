@@ -11,8 +11,12 @@ extends StaticBody2D
 # Plain hit counter, not an HP pool — each landed plunge counts as exactly
 # one hit regardless of weapon/damage, breaks once hits_taken reaches this.
 @export var hits_to_break: int = 3
+# Swaps the plain brown ColorRect for the bone_floor.png art (Hollowfang's
+# nest only — every other BreakableFloor in the game keeps the plain block).
+@export var bone_floor: bool = false
 var _hits_taken: int = 0
 var _original_color: Color
+var _bone_sprite: Sprite2D = null
 # How far PlungeDetector's shape extends above the solid floor's own top
 # surface. It CANNOT just share the solid shape's exact size/position (that
 # was the original bug here) — a falling body gets physically stopped by
@@ -60,6 +64,14 @@ func _ready() -> void:
 	$PlungeDetector.body_entered.connect(_on_plunge_detector_body_entered)
 	$PlungeDetector.body_exited.connect(_on_plunge_detector_body_exited)
 	_original_color = $ColorRect.color
+	if bone_floor:
+		$ColorRect.visible = false
+		_bone_sprite = Sprite2D.new()
+		_bone_sprite.texture = preload("res://assets/glow_decor_bone_floor_hollowfang_death/bone_floor/bone_floor.png")
+		_bone_sprite.centered = false
+		_bone_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		_bone_sprite.position = Vector2(-half_size.x, -half_size.y) - Vector2(24, 12)
+		add_child(_bone_sprite)
 
 func _on_plunge_detector_body_entered(body: Node) -> void:
 	if body.is_in_group("player"):
@@ -100,10 +112,16 @@ func _register_hit(body: Node) -> void:
 		_flash_hit()
 
 func _flash_hit() -> void:
-	$ColorRect.color = Color.WHITE
-	await get_tree().create_timer(0.15).timeout
-	if is_instance_valid(self):
-		$ColorRect.color = _original_color
+	if _bone_sprite:
+		_bone_sprite.modulate = Color(3.0, 3.0, 3.0)
+		await get_tree().create_timer(0.15).timeout
+		if is_instance_valid(self):
+			_bone_sprite.modulate = Color.WHITE
+	else:
+		$ColorRect.color = Color.WHITE
+		await get_tree().create_timer(0.15).timeout
+		if is_instance_valid(self):
+			$ColorRect.color = _original_color
 
 func _break() -> void:
 	# Solid collision goes first — she falls through immediately rather than
@@ -112,9 +130,14 @@ func _break() -> void:
 	$CollisionShape2D.disabled = true
 	$PlungeDetector.monitoring = false
 	GameData.mark_removed(get_tree().current_scene.scene_file_path, name)
-	# Fade only, no scale — a scale-shrink would need a pivot_offset matched
-	# to whatever size the ColorRect ends up resized to, which would silently
-	# go stale the moment the width/height gets adjusted.
-	var tween := create_tween()
-	tween.tween_property($ColorRect, "modulate:a", 0.0, 0.2)
-	tween.tween_callback(queue_free)
+	if _bone_sprite:
+		var hit_point: Vector2 = _body_in_zone.global_position if _body_in_zone else global_position
+		BoneFloor.smash(_bone_sprite, hit_point)
+		queue_free()
+	else:
+		# Fade only, no scale — a scale-shrink would need a pivot_offset matched
+		# to whatever size the ColorRect ends up resized to, which would silently
+		# go stale the moment the width/height gets adjusted.
+		var tween := create_tween()
+		tween.tween_property($ColorRect, "modulate:a", 0.0, 0.2)
+		tween.tween_callback(queue_free)

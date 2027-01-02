@@ -1,0 +1,92 @@
+{
+ "story_wall_touch": [
+  [
+   0,
+   0
+  ]
+ ],
+ "story_shocked": [
+  [
+   0,
+   0
+  ]
+ ],
+ "story_kneel": [
+  [
+   0,
+   3
+  ]
+ ],
+ "story_kneel_hand_out": [
+  [
+   0,
+   3
+  ]
+ ],
+ "story_kneel_smile": [
+  [
+   0,
+   3
+  ]
+ ],
+ "story_kneel_pet": [
+  [
+   0,
+   3
+  ]
+ ],
+ "story_listen": [
+  [
+   0,
+   0
+  ]
+ ],
+ "story_touch_stone": [
+  [
+   1,
+   0
+  ]
+ ],
+ "story_look_closer": [
+  [
+   1,
+   0
+  ]
+ ],
+ "story_palms": [
+  [
+   0,
+   0
+  ]
+ ],
+ "story_arms_out": [
+  [
+   0,
+   0
+  ]
+ ],
+ "story_floating": [
+  [
+   0,
+   0
+  ]
+ ],
+ "story_look_down": [
+  [
+   0,
+   1
+  ]
+ ],
+ "story_fist_up": [
+  [
+   0,
+   0
+  ]
+ ],
+ "story_peek": [
+  [
+   1,
+   1
+  ]
+ ]
+}

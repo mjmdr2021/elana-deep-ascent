@@ -1,5 +1,11 @@
 ﻿extends Node
 
+# assets/level_up -- fired once per gain_xp() call that crosses at least one
+# level, even if it crosses several at once (README: "Several levels at
+# once: play it once."). Not emitted by dev_set_max_level()'s 1->100 cheat
+# loop, which intentionally bypasses this path entirely.
+signal level_up
+
 enum EnemyType { PATROL, STATIONARY }
 enum EnemyKind { NORMAL, JUMPING }
 
@@ -297,6 +303,13 @@ var passive_shield_hp: float = 0.0
 var spawn_point_id = "SpawnDefault"
 var respawn_scene = ""
 var active_ritual_node = ""
+# Which named area she's actually in right now, set by whichever
+# area_trigger.gd marker she last walked through (hud.gd's show_area_name()).
+# Persisted so a save reload doesn't forget it and re-show the banner the
+# next time she merely re-crosses a trigger she'd already passed before --
+# without this, hud.gd's own in-memory copy would reset to "" on every
+# fresh launch, making that re-cross look like a genuine area change.
+var current_area: String = "Stone Being Area"
 # Position-based, not a marker name — full_map.tscn never actually had a
 # "SpawnRight" marker, so the old respawn_spawn_id lookup silently found
 # nothing and respawn/Continue always fell through to wherever Elana's node
@@ -474,6 +487,11 @@ var glint_lock_follows_facing: bool = true
 # Set once the Stone Being cutscene has played — guards it from retriggering
 # on later visits, same one-shot pattern as pending_intro.
 var stone_being_met: bool = false
+# Set once the new Deep Hole edge story scene (assets/intro_scene) has
+# played — same one-shot pattern as stone_being_met. Only reachable once
+# received_stone_being_power is already true, so no separate gate is needed
+# for "only after the Stone Being scene."
+var deep_hole_intro_done: bool = false
 # False for the whole prologue (game start through the Stone Being cutscene) —
 # HUD stays hidden and menus/attacking stay locked the entire time, not just
 # during the two explicit cutscenes. Set true once she's actually granted.
@@ -484,6 +502,8 @@ var glint_scout_tutorial_done: bool = false
 var air_dash_tutorial_done: bool = false
 # Set once the camera-pan dialog_marker (Boss1NormalEntranceCutscene) has played.
 var camera_pan_intro_done: bool = false
+# Set once the first-ore-pickup quickslot/feed-to-Glint tutorial has played.
+var first_ore_tutorial_done: bool = false
 # One-shot world-object interaction hints ("E to pickup" / "Hit to break"),
 # shown on whichever herb/ore node has its own show_pickup_hint/
 # show_break_hint export flag set true.
@@ -797,20 +817,24 @@ func add_item(item_id: String) -> bool:
 	for slot in quickslot_slots:
 		if slot["item"] == item_id and slot["count"] < MAX_STACK:
 			slot["count"] += 1
+			HUD.add_pickup_note(item_id)
 			return true
 	for slot in quickslot_slots:
 		if slot["item"] == "":
 			slot["item"] = item_id
 			slot["count"] = 1
+			HUD.add_pickup_note(item_id)
 			return true
 	for slot in inventory_slots:
 		if slot["item"] == item_id and slot["count"] < MAX_STACK:
 			slot["count"] += 1
+			HUD.add_pickup_note(item_id)
 			return true
 	for slot in inventory_slots:
 		if slot["item"] == "":
 			slot["item"] = item_id
 			slot["count"] = 1
+			HUD.add_pickup_note(item_id)
 			return true
 	return false
 
@@ -821,11 +845,13 @@ func add_item_to_inventory(item_id: String) -> bool:
 	for slot in inventory_slots:
 		if slot["item"] == item_id and slot["count"] < MAX_STACK:
 			slot["count"] += 1
+			HUD.add_pickup_note(item_id)
 			return true
 	for slot in inventory_slots:
 		if slot["item"] == "":
 			slot["item"] = item_id
 			slot["count"] = 1
+			HUD.add_pickup_note(item_id)
 			return true
 	return false
 
@@ -859,14 +885,18 @@ func xp_to_next() -> int:
 
 func gain_xp(amount: int) -> void:
 	xp += amount
+	var leveled := false
 	while xp >= xp_to_next():
 		xp -= xp_to_next()
 		level += 1
+		leveled = true
 		sp += 2
 		glint_sp += 2
 		max_hp += 5
 		defense += 5
 		hp = max_hp
+	if leveled:
+		level_up.emit()
 
 # Dev cheat — jumps straight to level 100, granting the same per-level
 # rewards gain_xp() would (SP/max_hp/defense), without looping through
@@ -1041,10 +1071,15 @@ func glint_take_hit(cost: float = 1.0) -> void:
 
 # Called after a swing, block, or thrown-chain hit fully resolves — reverts
 # to fist if Glint ran out of HP during it, instead of interrupting mid-swing.
-func check_weapon_depletion() -> void:
+# Returns true the moment it actually reverts, so a caller attached to Elana
+# (not scouting — see glint.gd's own scouting-return call, which ignores
+# this) can play the "turns back into Glint" glow for it.
+func check_weapon_depletion() -> bool:
 	if current_weapon != "fist" and glint_hp <= 0.0:
 		_clear_weapon_state()
 		print("[ore] Glint HP depleted | reverted to fist")
+		return true
+	return false
 
 func clear_combat_stacks() -> void:
 	glint_combo_stacks = 0
@@ -1109,6 +1144,7 @@ func reset() -> void:
 	spawn_point_id = "SpawnDefault"
 	respawn_scene = ""
 	active_ritual_node = ""
+	current_area = "Stone Being Area"
 	respawn_position = Vector2.ZERO
 	fog_mask_png = ""
 	just_died = false
@@ -1143,10 +1179,12 @@ func reset() -> void:
 	dev_no_cooldowns = false
 	air_dash_enabled = false
 	stone_being_met = false
+	deep_hole_intro_done = false
 	received_stone_being_power = false
 	glint_scout_tutorial_done = false
 	air_dash_tutorial_done = false
 	camera_pan_intro_done = false
+	first_ore_tutorial_done = false
 	reset_boss_camera()
 	herb_pickup_hint_shown = false
 	ore_break_hint_shown = false
@@ -1184,14 +1222,17 @@ func save_game() -> void:
 		"spawn_point_id": spawn_point_id, "respawn_scene": respawn_scene,
 		"respawn_position": [respawn_position.x, respawn_position.y],
 		"active_ritual_node": active_ritual_node,
+		"current_area": current_area,
 		"default_scene": default_scene, "default_spawn_id": default_spawn_id,
 		"room_state": room_state, "seen_items": seen_items, "shop_purchases": shop_purchases,
 		"discovered_monsters": discovered_monsters,
 		"stone_being_met": stone_being_met,
+		"deep_hole_intro_done": deep_hole_intro_done,
 		"received_stone_being_power": received_stone_being_power,
 		"glint_scout_tutorial_done": glint_scout_tutorial_done,
 		"air_dash_tutorial_done": air_dash_tutorial_done,
 		"camera_pan_intro_done": camera_pan_intro_done,
+		"first_ore_tutorial_done": first_ore_tutorial_done,
 		"herb_pickup_hint_shown": herb_pickup_hint_shown,
 		"ore_break_hint_shown": ore_break_hint_shown,
 		"glint_scout_return_hint_shown": glint_scout_return_hint_shown,
@@ -1249,6 +1290,7 @@ func load_game() -> bool:
 		respawn_position = Vector2(pos_arr[0], pos_arr[1])
 	fog_mask_png = parsed.get("fog_mask_png", fog_mask_png)
 	active_ritual_node = parsed.get("active_ritual_node", active_ritual_node)
+	current_area = parsed.get("current_area", current_area)
 	default_scene = parsed.get("default_scene", default_scene)
 	default_spawn_id = parsed.get("default_spawn_id", default_spawn_id)
 	room_state = parsed.get("room_state", room_state)
@@ -1256,10 +1298,12 @@ func load_game() -> bool:
 	shop_purchases = parsed.get("shop_purchases", shop_purchases)
 	discovered_monsters = parsed.get("discovered_monsters", discovered_monsters)
 	stone_being_met = parsed.get("stone_being_met", stone_being_met)
+	deep_hole_intro_done = parsed.get("deep_hole_intro_done", deep_hole_intro_done)
 	received_stone_being_power = parsed.get("received_stone_being_power", received_stone_being_power)
 	glint_scout_tutorial_done = parsed.get("glint_scout_tutorial_done", glint_scout_tutorial_done)
 	air_dash_tutorial_done = parsed.get("air_dash_tutorial_done", air_dash_tutorial_done)
 	camera_pan_intro_done = parsed.get("camera_pan_intro_done", camera_pan_intro_done)
+	first_ore_tutorial_done = parsed.get("first_ore_tutorial_done", first_ore_tutorial_done)
 	herb_pickup_hint_shown = parsed.get("herb_pickup_hint_shown", herb_pickup_hint_shown)
 	ore_break_hint_shown = parsed.get("ore_break_hint_shown", ore_break_hint_shown)
 	glint_scout_return_hint_shown = parsed.get("glint_scout_return_hint_shown", glint_scout_return_hint_shown)
@@ -1305,7 +1349,13 @@ func load_and_prepare_respawn() -> bool:
 # Lives here (AutoLoad) so the unfreeze survives scene changes — if Elana owns
 # the coroutine and is freed mid-hitstop, time_scale stays 0 forever.
 func hitstop(duration: float = 0.07) -> void:
-	Engine.time_scale = 0.0
+	# assets/elana_new -- a literal 0.0 made the scarf/ponytail (custom
+	# _draw() CanvasItems) drop out of rendering entirely for the whole
+	# freeze, confirmed by screenshot: their _draw() calls still ran with
+	# perfectly sane transforms/colors, the GPU just never composited them
+	# while time_scale was exactly zero. An imperceptibly small nonzero
+	# value keeps the same freeze feel and fixes it.
+	Engine.time_scale = 0.001
 	await get_tree().create_timer(duration, true, false, true).timeout
 	Engine.time_scale = 1.0
 
@@ -1415,14 +1465,30 @@ func load_settings() -> void:
 	master_volume = parsed.get("master_volume", master_volume)
 	sfx_volume = parsed.get("sfx_volume", sfx_volume)
 
-func make_stun_indicator() -> Label:
-	var label = Label.new()
-	label.text = "★★★"
-	label.position = Vector2(-16, -40)
-	label.z_index = 5
-	label.add_theme_font_size_override("font_size", 16)
-	label.add_theme_color_override("font_color", Color(1.0, 1.0, 0.2))
-	return label
+# Lazily creates (or reuses) a StunStars child on `parent` and (re)starts it
+# for `seconds` -- call again any time the enemy gets re-stunned, same as
+# calling stars.start() directly. No-ops if `parent` has no real sprite yet
+# (some placeholder-art enemies/bosses don't) -- stun_stars.gd needs a real
+# Sprite2D/AnimatedSprite2D to find the head, there's nothing sensible to
+# draw it around otherwise.
+func show_stun_stars(parent: Node, seconds: float, sprite: Node2D = null) -> void:
+	var target_sprite: Node2D = sprite if sprite else parent.get_node_or_null("AnimatedSprite2D")
+	if target_sprite == null:
+		return
+	var stars: StunStars = parent.get_node_or_null("StunStars")
+	if stars == null:
+		stars = StunStars.new()
+		stars.name = "StunStars"
+		stars.sprite = target_sprite
+		parent.add_child(stars)
+	stars.start(seconds)
+
+# Call when a stun ends early (the natural end already hides itself) or
+# right before the enemy is freed while still stunned.
+func hide_stun_stars(parent: Node) -> void:
+	var stars = parent.get_node_or_null("StunStars")
+	if stars:
+		stars.stop()
 
 # Same-frame handoff, not saved: elana.gd's crit-rolling functions set this
 # explicitly (true or false) right before calling enemy.on_hit(), and
@@ -1442,9 +1508,15 @@ func spawn_damage_number(amount: int, pos: Vector2, color: Color = Color.WHITE) 
 # copy or the flag would leak into whatever gets hit next). One shared
 # place now, so a future change to crit-color logic only needs to happen
 # once instead of three times staying in sync by hand.
-func spawn_crit_aware_damage_number(amount: int, pos: Vector2) -> void:
+func spawn_crit_aware_damage_number(amount: int, pos: Vector2, stun_source: Node = null) -> void:
 	var color: Color = CRIT_DAMAGE_COLOR if last_hit_is_crit else Color.WHITE
 	last_hit_is_crit = false
+	# Damage numbers sit where the stun stars do -- while they're up, nudge
+	# the number above them instead of letting the two overlap.
+	if stun_source:
+		var stars = stun_source.get_node_or_null("StunStars")
+		if stars and stars.visible:
+			pos += Vector2(0, -16)
 	spawn_damage_number(amount, pos, color)
 
 func spawn_float_text(text: String, pos: Vector2, color: Color = Color.WHITE) -> void:

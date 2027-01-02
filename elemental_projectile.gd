@@ -20,34 +20,21 @@ var source: Node = null
 var _distance_traveled: float = 0.0
 var _frost_targets: Dictionary = {}  # enemy -> time since last hit
 var _frost_sprite: AnimatedSprite2D = null
-const FROST_SPIN_SPEED: float = 1.2  # radians/sec, clockwise
 var _frost_light: PointLight2D = null
-var _frost_pulse_time: float = 0.0
-const FROST_GLOW_MIN: float = 0.4
-const FROST_GLOW_MAX: float = 1.2
-const FROST_PULSE_SPEED: float = 4.0
+const FROST_GLOW_ENERGY: float = 0.6
 
-const FIRE_BALL_FRAMES = [
-	"res://projectiles/fire_ball.png",
-	"res://projectiles/fire_ball2.png",
-	"res://projectiles/fire_ball3.png",
-]
-const FIRE_TRAIL_TEXTURE = preload("res://projectiles/fire_ball_trail.png")
 const TRAIL_SPAWN_INTERVAL: float = 0.05
-const TRAIL_FADE_DURATION: float = 0.35
 var _trail_spawn_timer: float = 0.0
+# "moved 1 px up, down or not at all by turns" (assets/elemental_attacks/README.md)
+const FIRE_TRAIL_OFFSETS: Array[float] = [1.0, -1.0, 0.0]
+var _fire_trail_index: int = 0
 
-const ELECTRIC_BOLT_FRAMES = [
-	"res://projectiles/electric_bolt1.png",
-	"res://projectiles/electric_bolt2.png",
-	"res://projectiles/electric_bolt3.png",
-]
-
-const FROST_FRAMES = [
-	"res://projectiles/frost_0000_Group-1-copy.png",
-	"res://projectiles/frost_0001_Group-1.png",
-	"res://projectiles/frost_0002_Group-2.png",
-]
+const FROST_TRAIL_INTERVAL: float = 0.075
+const FROST_TRAIL_BEHIND: float = 4.0
+# "-2, 2, 0, 3, -3 px in this order" (assets/elemental_attacks/README.md)
+const FROST_TRAIL_OFFSETS: Array[float] = [-2.0, 2.0, 0.0, 3.0, -3.0]
+var _frost_trail_timer: float = 0.0
+var _frost_trail_index: int = 0
 
 func _ready() -> void:
 	collision_layer = 0
@@ -126,62 +113,43 @@ func _add_glow(inner_color: Color, outer_color: Color, energy: float, glow_scale
 	return light
 
 func _add_fire_sprite() -> void:
-	var trail = Sprite2D.new()
-	trail.texture = FIRE_TRAIL_TEXTURE
-	trail.rotation = aim_direction.angle()
-	trail.position = -aim_direction * 12.0
-	trail.z_index = -1
-	add_child(trail)
-
-	var frames = SpriteFrames.new()
-	frames.add_animation("spin")
-	frames.set_animation_loop("spin", true)
-	frames.set_animation_speed("spin", 8.0)
-	for path in FIRE_BALL_FRAMES:
-		frames.add_frame("spin", load(path))
 	var sprite = AnimatedSprite2D.new()
-	sprite.sprite_frames = frames
+	ElementArt.setup(sprite, "fireball")
 	sprite.rotation = aim_direction.angle()
-	sprite.play("spin")
 	add_child(sprite)
 
-	_add_glow(FIRE_GLOW_INNER, FIRE_GLOW_OUTER, 1.3, 0.5)
+	# assets/elemental_attacks/README.md step 6: fire lights are e45c18.
+	_add_glow(FIRE_GLOW_INNER, FIRE_GLOW_OUTER, 1.3, 0.5).color = Color("e45c18")
 
+# Dead path — elec never actually reaches _spawn_elemental_proj() (see
+# elana.gd's _cast_elemental(), which branches to _cast_elec_bolt() and
+# returns before getting here). Kept consistent with the new art anyway
+# rather than left pointing at deleted picture files.
 func _add_elec_sprite() -> void:
-	var frames = SpriteFrames.new()
-	frames.add_animation("spark")
-	frames.set_animation_loop("spark", true)
-	frames.set_animation_speed("spark", 12.0)
-	for path in ELECTRIC_BOLT_FRAMES:
-		frames.add_frame("spark", load(path))
 	var sprite = AnimatedSprite2D.new()
-	sprite.sprite_frames = frames
+	ElementArt.setup(sprite, "elec_bolt")
 	sprite.rotation = aim_direction.angle()
-	sprite.play("spark")
 	add_child(sprite)
 
 	# Linear, not radial — stretched to follow the bolt's own direction
 	# instead of glowing as a circular blob around it. Much higher energy,
 	# and a shorter texture height keeps it a tight line instead of spreading
-	# into a wide oval.
-	_add_glow(Color(1.0, 1.0, 0.6), Color(1.0, 0.9, 0.2), 4.5, 0.9, true, aim_direction.angle(), 220, 40)
+	# into a wide oval. assets/elemental_attacks/README.md step 6: elec lights
+	# are ffd93c.
+	_add_glow(Color(1.0, 1.0, 0.6), Color(1.0, 0.9, 0.2), 4.5, 0.9, true, aim_direction.angle(), 220, 40).color = Color("ffd93c")
 
 func _add_frost_sprite() -> void:
-	var frames = SpriteFrames.new()
-	frames.add_animation("shimmer")
-	frames.set_animation_loop("shimmer", true)
-	frames.set_animation_speed("shimmer", 6.0)
-	for path in FROST_FRAMES:
-		frames.add_frame("shimmer", load(path))
 	var sprite = AnimatedSprite2D.new()
-	sprite.sprite_frames = frames
-	sprite.play("shimmer")
+	ElementArt.setup(sprite, "frost_orb")
 	add_child(sprite)
 	_frost_sprite = sprite
 
-	# Bigger than fire's — wider texture_scale. Pulses between min/max energy
-	# in _physics_process() instead of sitting at one flat brightness.
-	_frost_light = _add_glow(Color(0.5, 0.85, 1.0), Color(0.5, 0.85, 1.0), FROST_GLOW_MIN, 0.6)
+	# Light from the upper-left is baked into the picture, so unlike fire's
+	# the sprite above never rotates — and the glow stays at one flat
+	# brightness instead of pulsing (assets/elemental_attacks/README.md:
+	# "the fog already moves"). Step 6: frost lights are 6fb4ee.
+	_frost_light = _add_glow(Color(0.5, 0.85, 1.0), Color(0.5, 0.85, 1.0), FROST_GLOW_ENERGY, 0.6)
+	_frost_light.color = Color("6fb4ee")
 
 func _on_body_entered(body) -> void:
 	# Ignore enemy bodies — damage only comes through the Hurtbox
@@ -211,52 +179,26 @@ func _on_area_entered(area) -> void:
 		_spawn_impact_glow()
 		queue_free()
 
-const IMPACT_GLOW_DURATION: float = 0.25
-
-# A quick radial burst of light at the impact point — expands slightly while
-# fading out, then frees itself. Fire only for now (frost hits repeatedly
-# via its own DoT ticks, which would make a burst-per-tick spammy/wrong).
+# Where it hits, in front of the enemies (assets/elemental_attacks/README.md
+# step 1) — Fire only for now (frost hits repeatedly via its own DoT ticks,
+# which would make a burst-per-tick spammy/wrong).
 func _spawn_impact_glow() -> void:
 	if element != "fire":
 		return
-	var light = PointLight2D.new()
-	light.texture = _build_glow_texture(FIRE_GLOW_INNER, FIRE_GLOW_OUTER, 128, 128)
-	light.color = Color.WHITE
-	light.energy = 2.0
-	light.texture_scale = 0.6
-	light.global_position = global_position
-	get_parent().add_child(light)
-	var tween = light.create_tween()
-	tween.set_parallel(true)
-	tween.tween_property(light, "energy", 0.0, IMPACT_GLOW_DURATION)
-	tween.tween_property(light, "texture_scale", 1.1, IMPACT_GLOW_DURATION)
-	tween.set_parallel(false)
-	tween.tween_callback(light.queue_free)
+	ElementArt.once(get_parent(), global_position, "fireball_hit", 1)
 
 func _spawn_trail_afterimage() -> void:
-	var ghost = Sprite2D.new()
-	ghost.texture = FIRE_TRAIL_TEXTURE
-	ghost.rotation = aim_direction.angle()
-	ghost.global_position = global_position
-	ghost.z_index = -1
-	get_parent().add_child(ghost)
+	var offset_y = FIRE_TRAIL_OFFSETS[_fire_trail_index % FIRE_TRAIL_OFFSETS.size()]
+	_fire_trail_index += 1
+	var pos = global_position - aim_direction * 18.0 + Vector2(0, offset_y)
+	ElementArt.once(get_parent(), pos, "fireball_trail", -1)
 
-	# A small glow riding along with each afterimage, fading out in step with
-	# the sprite itself — the trail as a whole reads as a fading line of glow
-	# instead of just the fireball's own light leaving nothing behind it.
-	var light = PointLight2D.new()
-	light.texture = _build_glow_texture(FIRE_GLOW_INNER, FIRE_GLOW_OUTER, 128, 128)
-	light.color = Color.WHITE
-	light.energy = 0.6
-	light.texture_scale = 0.3
-	ghost.add_child(light)
-
-	var tween = ghost.create_tween()
-	tween.set_parallel(true)
-	tween.tween_property(ghost, "modulate:a", 0.0, TRAIL_FADE_DURATION)
-	tween.tween_property(light, "energy", 0.0, TRAIL_FADE_DURATION)
-	tween.set_parallel(false)
-	tween.tween_callback(ghost.queue_free)
+func _spawn_frost_trail() -> void:
+	var id = "frost_trail_a" if _frost_trail_index % 2 == 0 else "frost_trail_b"
+	var offset_y = FROST_TRAIL_OFFSETS[_frost_trail_index % FROST_TRAIL_OFFSETS.size()]
+	_frost_trail_index += 1
+	var pos = global_position - aim_direction * FROST_TRAIL_BEHIND + Vector2(0, offset_y)
+	ElementArt.once(get_parent(), pos, id, -1)
 
 func _physics_process(delta) -> void:
 	var move = aim_direction * speed * delta
@@ -269,12 +211,10 @@ func _physics_process(delta) -> void:
 			_spawn_trail_afterimage()
 
 	if element == "frost":
-		if _frost_sprite:
-			_frost_sprite.rotation += FROST_SPIN_SPEED * delta
-		if _frost_light:
-			_frost_pulse_time += delta
-			var t = 0.5 + 0.5 * sin(_frost_pulse_time * FROST_PULSE_SPEED)
-			_frost_light.energy = lerp(FROST_GLOW_MIN, FROST_GLOW_MAX, t)
+		_frost_trail_timer += delta
+		if _frost_trail_timer >= FROST_TRAIL_INTERVAL:
+			_frost_trail_timer -= FROST_TRAIL_INTERVAL
+			_spawn_frost_trail()
 		_distance_traveled += speed * delta
 		if _distance_traveled >= FROST_MAX_DISTANCE:
 			queue_free()

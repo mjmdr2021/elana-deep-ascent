@@ -11,6 +11,9 @@
 [ext_resource type="Texture2D" uid="uid://b4urt6poorss" path="res://hollowFang-CD-2.png" id="5_w6lm2"]
 [ext_resource type="Texture2D" uid="uid://dfvvhpv3x0l2k" path="res://hollowFang-CA-3.png" id="6_w6lm2"]
 [ext_resource type="Texture2D" uid="uid://c1f8ww6a5xuns" path="res://hollowFang-TS.png" id="8_xv4mw"]
+[ext_resource type="Script" path="res://assets/hollowfang/hollowfang_art.gd" id="9_art"]
+[ext_resource type="Script" path="res://assets/glow_decor_bone_floor_hollowfang_death/danger_zone/danger_zone.gd" id="10_danger_zone"]
+[ext_resource type="FontFile" path="res://assets/title_screen/cave_pixel.tres" id="11_cave_pixel"]
 
 [sub_resource type="SpriteFrames" id="SpriteFrames_idle"]
 animations = [{
@@ -374,6 +377,12 @@ spike_damage = 23
 spike_count = 6
 attack_cooldown_time = 1.0
 
+[node name="DangerZone" type="Node2D" parent="." unique_id=1400000033]
+position = Vector2(264, 62)
+script = ExtResource("10_danger_zone")
+size = Vector2(296, 62)
+font = ExtResource("11_cave_pixel")
+
 [node name="CollisionShape2D" type="CollisionPolygon2D" parent="." unique_id=1958671334]
 polygon = PackedVector2Array(-161.5, -39, -144, -48, -128, -56, -88, -64, -56, -64, -24, -56, 0, -48, 40, -32, 64, -16, 88, -8, 104, 0, 112, 0, 128, 0, 136, 0, 128, -16, 112, -40, 72, -88, 80, -120, 72, -136, 128, -136, 152, -120, 144, -104, 152, -88, 192, -56, 216, -32, 224, -16, 232, 8, 224, 16, 224, 24, 224, 40, 216, 56, 198.5, 63, -161.5, 63)
 
@@ -509,14 +518,6 @@ collision_mask = 2
 position = Vector2(592, 31)
 shape = SubResource("RectangleShape2D_tail_trigger")
 
-[node name="WarnFlash" type="ColorRect" parent="TailSlamTriggerZone" unique_id=1400000024]
-visible = false
-offset_left = 444.0
-offset_right = 740.0
-offset_bottom = 62.0
-mouse_filter = 2
-color = Color(1, 0, 0, 0.45)
-
 [node name="ChargeBiteTriggerZone" type="Area2D" parent="." unique_id=1400000013]
 position = Vector2(700, -23)
 collision_layer = 0
@@ -589,3 +590,8 @@ color = Color(0.18862307, 0.19213569, 0.18689519, 1)
 offset_right = 120.0
 offset_bottom = 8.0
 color = Color(0.7, 0.1, 0.15, 1)
+
+[node name="HollowfangArt" type="Node2D" parent="." unique_id=1400000032]
+position = Vector2(-161.5, -161)
+z_index = 6
+script = ExtResource("9_art")

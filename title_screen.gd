@@ -12,6 +12,9 @@ var _settings_overlay: Control
 var _settings_button: TextureButton
 var _menu_buttons: Array = []
 var _glint_float_node: Node2D
+var _fade_overlay: ColorRect
+
+const FADE_OUT_DURATION: float = 0.5
 
 func _ready():
 	HUD.set_hud_visible(false)
@@ -29,6 +32,37 @@ func _ready():
 	_build_elana(layer)
 	_build_glint(layer)
 	_setup_menu_navigation()
+	_build_fade_overlay()
+
+# A separate, topmost CanvasLayer so it covers the whole screen (background,
+# logo, buttons, everything built above) regardless of draw order among
+# them -- New Game/Continue fade this in before handing off to
+# loading_screen.tscn (itself a near-black background already), instead of
+# cutting straight from the bright menu to that screen.
+func _build_fade_overlay() -> void:
+	var layer = CanvasLayer.new()
+	layer.layer = 100
+	add_child(layer)
+	_fade_overlay = ColorRect.new()
+	_fade_overlay.color = Color.BLACK
+	_fade_overlay.modulate.a = 0.0
+	_fade_overlay.anchor_right = 1.0
+	_fade_overlay.anchor_bottom = 1.0
+	# Invisible (alpha 0) until a fade starts, so it never eats clicks meant
+	# for the menu underneath it before then.
+	_fade_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(_fade_overlay)
+
+# Also disables every menu button for the duration -- New Game/Continue used
+# to hand off to loading_screen.tscn the instant they were clicked, so there
+# was never a window where the old (still-visible) menu could be clicked
+# again; fading first opens exactly that window if left unguarded.
+func _fade_to_black() -> void:
+	for b in _menu_buttons:
+		b.disabled = true
+	var tween := create_tween()
+	tween.tween_property(_fade_overlay, "modulate:a", 1.0, FADE_OUT_DURATION)
+	await tween.finished
 
 func _build_background(layer: CanvasLayer) -> Control:
 	var bg = TextureRect.new()
@@ -284,6 +318,7 @@ func _on_load_practice_room() -> void:
 	get_tree().change_scene_to_file("res://loading_screen.tscn")
 
 func _on_new_game() -> void:
+	await _fade_to_black()
 	GameData.reset()
 	# Same reason Continue needs this — reset() clears the data, but the
 	# slot icons only repaint when something explicitly calls this; without
@@ -308,6 +343,7 @@ func _on_continue() -> void:
 	# die() shares this same helper now instead of a hand-copy of it.
 	if not GameData.load_and_prepare_respawn():
 		return
+	await _fade_to_black()
 	# load_game() sets GameData's inventory/quickslot data directly — the
 	# HUD's slot icons don't repaint themselves from that alone (they only
 	# update when something explicitly calls refresh_slots(), e.g. picking

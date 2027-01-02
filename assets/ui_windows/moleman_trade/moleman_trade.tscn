@@ -1,0 +1,391 @@
+[gd_scene load_steps=20 format=3]
+
+[ext_resource type="FontFile" path="res://assets/ui_windows/shared/miner_label.tres" id="1_r"]
+[ext_resource type="FontFile" path="res://assets/ui_windows/shared/NotoSans-SemiBold.ttf" id="2_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/moleman_trade/bag.png" id="3_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/moleman_trade/stash.png" id="4_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/moleman_trade/board.png" id="5_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/moleman_trade/need_herbs.png" id="6_r"]
+[ext_resource type="Script" path="res://assets/ui_windows/moleman_trade/need_bar.gd" id="7_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/moleman_trade/need_ores.png" id="8_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/moleman_trade/trade_normal.png" id="9_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/moleman_trade/trade_hover.png" id="10_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/moleman_trade/trade_pressed.png" id="11_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/moleman_trade/trade_disabled.png" id="12_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/moleman_trade/title_left.png" id="13_r"]
+[ext_resource type="FontFile" path="res://assets/ui_windows/moleman_trade/title_font.fnt" id="14_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/moleman_trade/title_right.png" id="15_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/shared/close_normal.png" id="16_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/shared/close_hover.png" id="17_r"]
+[ext_resource type="Texture2D" path="res://assets/ui_windows/shared/close_pressed.png" id="18_r"]
+[ext_resource type="Script" path="res://assets/ui_windows/moleman_trade/trade_view.gd" id="19_r"]
+
+[node name="MolemanTrade" type="Control"]
+texture_filter = 1
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("19_r")
+
+[node name="Dim" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color(0, 0, 0, 0.6)
+
+[node name="Bag" type="TextureRect" parent="."]
+layout_mode = 0
+offset_left = 104.0
+offset_top = 176.0
+offset_right = 544.0
+offset_bottom = 800.0
+texture = ExtResource("3_r")
+mouse_filter = 2
+
+[node name="Stash" type="TextureRect" parent="."]
+layout_mode = 0
+offset_left = 1376.0
+offset_top = 176.0
+offset_right = 1816.0
+offset_bottom = 800.0
+texture = ExtResource("4_r")
+mouse_filter = 2
+
+[node name="Board" type="TextureRect" parent="."]
+layout_mode = 0
+offset_left = 616.0
+offset_top = 176.0
+offset_right = 1304.0
+offset_bottom = 800.0
+texture = ExtResource("5_r")
+mouse_filter = 2
+
+[node name="BagName" type="Label" parent="."]
+layout_mode = 0
+offset_left = 104.0
+offset_top = 128.0
+offset_right = 544.0
+offset_bottom = 168.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.96471, 0.87451, 0.6902, 1)
+theme_override_colors/font_shadow_color = Color(0.10196, 0.05098, 0.031373, 1)
+theme_override_constants/shadow_offset_x = 0
+theme_override_constants/shadow_offset_y = 4
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "YOUR BAG"
+horizontal_alignment = 1
+
+[node name="StashName" type="Label" parent="."]
+layout_mode = 0
+offset_left = 1376.0
+offset_top = 128.0
+offset_right = 1816.0
+offset_bottom = 168.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.78824, 0.90196, 0.64314, 1)
+theme_override_colors/font_shadow_color = Color(0.10196, 0.05098, 0.031373, 1)
+theme_override_constants/shadow_offset_x = 0
+theme_override_constants/shadow_offset_y = 4
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "MOLEMAN'S STASH"
+horizontal_alignment = 1
+
+[node name="LabelGet" type="Label" parent="."]
+layout_mode = 0
+offset_left = 708.0
+offset_top = 192.0
+offset_right = 1148.0
+offset_bottom = 232.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 0.94118, 0.81569, 1)
+theme_override_colors/font_shadow_color = Color(0.090196, 0.05098, 0.027451, 1)
+theme_override_constants/shadow_offset_x = 0
+theme_override_constants/shadow_offset_y = 4
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "YOU GET"
+
+[node name="LabelGive" type="Label" parent="."]
+layout_mode = 0
+offset_left = 708.0
+offset_top = 392.0
+offset_right = 1148.0
+offset_bottom = 432.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 0.94118, 0.81569, 1)
+theme_override_colors/font_shadow_color = Color(0.090196, 0.05098, 0.027451, 1)
+theme_override_constants/shadow_offset_x = 0
+theme_override_constants/shadow_offset_y = 4
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "YOU GIVE"
+
+[node name="BagSlots" type="GridContainer" parent="."]
+layout_mode = 0
+offset_left = 180.0
+offset_top = 276.0
+offset_right = 476.0
+offset_bottom = 572.0
+theme_override_constants/h_separation = 4
+theme_override_constants/v_separation = 4
+columns = 5
+
+[node name="StashSlots" type="GridContainer" parent="."]
+layout_mode = 0
+offset_left = 1452.0
+offset_top = 276.0
+offset_right = 1748.0
+offset_bottom = 572.0
+theme_override_constants/h_separation = 4
+theme_override_constants/v_separation = 4
+columns = 5
+
+[node name="GetSlots" type="GridContainer" parent="."]
+layout_mode = 0
+offset_left = 720.0
+offset_top = 248.0
+offset_right = 1196.0
+offset_bottom = 364.0
+theme_override_constants/h_separation = 4
+theme_override_constants/v_separation = 4
+columns = 8
+
+[node name="GiveSlots" type="GridContainer" parent="."]
+layout_mode = 0
+offset_left = 720.0
+offset_top = 448.0
+offset_right = 1196.0
+offset_bottom = 564.0
+theme_override_constants/h_separation = 4
+theme_override_constants/v_separation = 4
+columns = 8
+
+[node name="BagNoteName" type="Label" parent="."]
+layout_mode = 0
+offset_left = 204.0
+offset_top = 616.0
+offset_right = 452.0
+offset_bottom = 656.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.43137, 0.16471, 0.14902, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = ""
+
+[node name="BagNoteText" type="Label" parent="."]
+layout_mode = 0
+offset_left = 204.0
+offset_top = 652.0
+offset_right = 452.0
+offset_bottom = 704.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.18039, 0.10196, 0.047059, 1)
+theme_override_constants/line_spacing = -2
+theme_override_fonts/font = ExtResource("2_r")
+theme_override_font_sizes/font_size = 18
+autowrap_mode = 3
+clip_text = true
+
+[node name="StashNoteName" type="Label" parent="."]
+layout_mode = 0
+offset_left = 1476.0
+offset_top = 616.0
+offset_right = 1724.0
+offset_bottom = 656.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.17255, 0.35294, 0.18824, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = ""
+
+[node name="StashNoteText" type="Label" parent="."]
+layout_mode = 0
+offset_left = 1476.0
+offset_top = 652.0
+offset_right = 1724.0
+offset_bottom = 704.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.18039, 0.10196, 0.047059, 1)
+theme_override_constants/line_spacing = -2
+theme_override_fonts/font = ExtResource("2_r")
+theme_override_font_sizes/font_size = 18
+autowrap_mode = 3
+clip_text = true
+
+[node name="Need1" type="Control" parent="."]
+layout_mode = 0
+offset_left = 704.0
+offset_top = 604.0
+offset_right = 1212.0
+offset_bottom = 636.0
+mouse_filter = 2
+
+[node name="Icon" type="TextureRect" parent="Need1"]
+layout_mode = 0
+offset_left = 16.0
+offset_top = 0.0
+offset_right = 44.0
+offset_bottom = 28.0
+texture = ExtResource("6_r")
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 0
+
+[node name="Name" type="Label" parent="Need1"]
+layout_mode = 0
+offset_left = 56.0
+offset_top = -8.0
+offset_right = 152.0
+offset_bottom = 32.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 0.94118, 0.81569, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "HERBS"
+
+[node name="Bar" type="Control" parent="Need1"]
+layout_mode = 0
+offset_left = 152.0
+offset_top = 0.0
+offset_right = 352.0
+offset_bottom = 28.0
+mouse_filter = 2
+script = ExtResource("7_r")
+
+[node name="Count" type="Label" parent="Need1"]
+layout_mode = 0
+offset_left = 0.0
+offset_top = -8.0
+offset_right = 492.0
+offset_bottom = 32.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.60392, 0.83922, 0.35294, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "6 / 10"
+horizontal_alignment = 2
+
+[node name="Need2" type="Control" parent="."]
+layout_mode = 0
+offset_left = 704.0
+offset_top = 644.0
+offset_right = 1212.0
+offset_bottom = 676.0
+mouse_filter = 2
+
+[node name="Icon" type="TextureRect" parent="Need2"]
+layout_mode = 0
+offset_left = 16.0
+offset_top = 0.0
+offset_right = 44.0
+offset_bottom = 28.0
+texture = ExtResource("8_r")
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 0
+
+[node name="Name" type="Label" parent="Need2"]
+layout_mode = 0
+offset_left = 56.0
+offset_top = -8.0
+offset_right = 152.0
+offset_bottom = 32.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 0.94118, 0.81569, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "ORES"
+
+[node name="Bar" type="Control" parent="Need2"]
+layout_mode = 0
+offset_left = 152.0
+offset_top = 0.0
+offset_right = 352.0
+offset_bottom = 28.0
+mouse_filter = 2
+script = ExtResource("7_r")
+
+[node name="Count" type="Label" parent="Need2"]
+layout_mode = 0
+offset_left = 0.0
+offset_top = -8.0
+offset_right = 492.0
+offset_bottom = 32.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.60392, 0.83922, 0.35294, 1)
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "6 / 10"
+horizontal_alignment = 2
+
+[node name="TradeButton" type="TextureButton" parent="."]
+layout_mode = 0
+offset_left = 776.0
+offset_top = 700.0
+offset_right = 1144.0
+offset_bottom = 780.0
+texture_normal = ExtResource("9_r")
+texture_hover = ExtResource("10_r")
+texture_pressed = ExtResource("11_r")
+texture_disabled = ExtResource("12_r")
+texture_focused = ExtResource("10_r")
+
+[node name="LabelTrade" type="Label" parent="."]
+layout_mode = 0
+offset_left = 776.0
+offset_top = 716.0
+offset_right = 1144.0
+offset_bottom = 756.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 0.96471, 0.89412, 1)
+theme_override_colors/font_shadow_color = Color(0.1098, 0.098039, 0.094118, 1)
+theme_override_constants/shadow_offset_x = 0
+theme_override_constants/shadow_offset_y = 4
+theme_override_fonts/font = ExtResource("1_r")
+theme_override_font_sizes/font_size = 40
+text = "TRADE"
+horizontal_alignment = 1
+
+[node name="Title" type="HBoxContainer" parent="."]
+layout_mode = 0
+offset_left = 362.0
+offset_top = 32.0
+offset_right = 1562.0
+offset_bottom = 100.0
+mouse_filter = 2
+theme_override_constants/separation = 12
+alignment = 1
+
+[node name="Left" type="TextureRect" parent="Title"]
+layout_mode = 2
+mouse_filter = 2
+texture = ExtResource("13_r")
+stretch_mode = 2
+
+[node name="Text" type="Label" parent="Title"]
+layout_mode = 2
+theme_override_fonts/font = ExtResource("14_r")
+theme_override_font_sizes/font_size = 68
+text = "TRADE"
+
+[node name="Right" type="TextureRect" parent="Title"]
+layout_mode = 2
+mouse_filter = 2
+texture = ExtResource("15_r")
+stretch_mode = 2
+
+[node name="CloseButton" type="TextureButton" parent="."]
+layout_mode = 0
+offset_left = 1764.0
+offset_top = 160.0
+offset_right = 1808.0
+offset_bottom = 204.0
+texture_normal = ExtResource("16_r")
+texture_hover = ExtResource("17_r")
+texture_pressed = ExtResource("18_r")

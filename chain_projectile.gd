@@ -18,7 +18,12 @@ const PULL_STOP_DIST: float = 28.0
 const PULL_MAX_TIME: float = 0.8
 const RETRACT_TIMEOUT: float = 0.9  # covers the longest possible wall-grapple pull (max_range/speed) + margin
 
-const CLAW_TEXTURE = preload("res://projectiles/claw_projectile.png")
+# assets/elana_new_moves_and_charges -- "only the claw on its way, looking
+# right," replacing the old single static claw_projectile.png.
+const CLAW_FLYING_TEXTURE = preload("res://assets/elana_new_moves_and_charges/attacks/claw_projectile_flying.png")
+const CLAW_FLYING_FRAME_SIZE := Vector2(48, 21)
+const CLAW_FLYING_FRAME_COUNT := 4
+const CLAW_FLYING_FRAME_MS := 30
 const CHAIN_LINK_TEXTURE = preload("res://projectiles/claw_chain.png")
 const CHAIN_LINK_SPACING: float = 24.0  # matches claw_chain.png's native width — no stretching
 const PASS_THROUGH_DIST: float = 14.0
@@ -34,11 +39,23 @@ func _ready() -> void:
 	monitorable = false
 	area_entered.connect(_on_area_entered)
 
-	var head = Sprite2D.new()
+	var head := AnimatedSprite2D.new()
 	head.name = "Head"
-	head.texture = CLAW_TEXTURE
+	var frames := SpriteFrames.new()
+	frames.add_animation("fly")
+	frames.set_animation_speed("fly", 1000.0)   # ms -> seconds, same convention as ElanaMoveArt
+	frames.set_animation_loop("fly", true)
+	for i in CLAW_FLYING_FRAME_COUNT:
+		var t := AtlasTexture.new()
+		t.atlas = CLAW_FLYING_TEXTURE
+		t.region = Rect2(Vector2(i * CLAW_FLYING_FRAME_SIZE.x, 0.0), CLAW_FLYING_FRAME_SIZE)
+		t.filter_clip = true
+		frames.add_frame("fly", t, CLAW_FLYING_FRAME_MS)
+	head.sprite_frames = frames
+	head.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	head.rotation = direction.angle()
 	add_child(head)
+	head.play("fly")
 
 	var light = PointLight2D.new()
 	light.texture = _make_glow_texture()
@@ -198,7 +215,8 @@ func _on_area_entered(area: Area2D) -> void:
 			else:
 				target.on_hit(pull_dir, damage, false, source)
 			GameData.glint_take_hit(GameData.get_weapon_hit_cost(true))
-			GameData.check_weapon_depletion()
+			if GameData.check_weapon_depletion() and source.has_method("_play_weapon_depleted_glint"):
+				source._play_weapon_depleted_glint()
 			# Generic hook — the hit above still lands (Shield-bearer's own
 			# modify_incoming_damage() already reduces it if blocked), but a
 			# target can refuse to actually be grappled/pulled in. Reversed

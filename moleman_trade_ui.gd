@@ -14,113 +14,54 @@ const RESPEC_ORE_COST: int = 5
 const RESPEC_HERB_COST: int = 5
 const STOCK_LIMIT: int = 10
 
-@onready var _player_grid: GridContainer = $PlayerGridBg/PlayerGrid
-@onready var _stock_grid: GridContainer = $StockGridBg/StockGrid
-@onready var _wanted_grid: GridContainer = $WantedBg/WantedSlot
-@onready var _offer_grid: GridContainer = $OfferBg/OfferSlot
-@onready var _cost_label: Label = $CostLabel
-@onready var _trade_button: Button = $TradeButton
-@onready var _close_button: Button = $CloseButton
+@onready var _view: Control = $TradeView
 
 var _moleman: Node = null
-var _wanted_items: Dictionary = {}   # item_id -> count
-var _offered_items: Dictionary = {}  # item_id -> count, reserved from player inventory
+var _wanted_items: Dictionary = {}   # item_id -> count, staged in "get"
+var _offered_items: Dictionary = {}  # item_id -> count, reserved from player inventory, staged in "give"
 
-const FRAME_BG_COLOR: Color = Color(0.08, 0.08, 0.1, 0.88)
-const TRADE_BORDER_READY: Color = Color(0.25, 0.9, 0.3)
-const TRADE_BORDER_BLOCKED: Color = Color(0.4, 0.4, 0.4)
-var _trade_button_style: StyleBoxFlat
+# index -> item_id for whatever's currently shown in "bag"/"stash" — trade_view.gd's
+# item_pressed/item_hovered only know list+index, so these map back to a real item.
+# "get"/"give" don't need their own since _wanted_items/_offered_items.keys() already
+# gives that order and nothing mutates between a refresh and the next click/hover.
+var _bag_ids: Array = []
+var _stash_ids: Array = []
 
 func _ready() -> void:
-	_trade_button.pressed.connect(_on_trade_pressed)
-	_close_button.pressed.connect(func(): get_parent().queue_free())
+	_view.item_pressed.connect(_on_item_pressed)
+	_view.item_hovered.connect(_on_item_hovered)
+	_view.trade_pressed.connect(_on_trade_pressed)
+	_view.close_pressed.connect(func(): get_parent().queue_free())
 	add_to_group("moleman_trade_ui")
-
-	for panel in [_player_grid.get_parent(), _stock_grid.get_parent(), _wanted_grid.get_parent(), _offer_grid.get_parent()]:
-		var style = StyleBoxFlat.new()
-		style.bg_color = FRAME_BG_COLOR
-		style.set_border_width_all(2)
-		style.border_color = Color(0.32, 0.32, 0.44)
-		panel.add_theme_stylebox_override("panel", style)
-
-	_trade_button_style = StyleBoxFlat.new()
-	_trade_button_style.bg_color = Color(0.1, 0.1, 0.14)
-	_trade_button_style.set_border_width_all(2)
-	_trade_button_style.set_corner_radius_all(3)
-	_trade_button.add_theme_stylebox_override("normal", _trade_button_style)
-	_trade_button.add_theme_stylebox_override("disabled", _trade_button_style)
 
 func open(moleman: Node) -> void:
 	_moleman = moleman
 	_wanted_items.clear()
 	_offered_items.clear()
 	_refresh_all()
-
-# Square inventory-style slot — dark panel, bordered, icon, count — matching
-# item_slot.gd's look, since this needs to work for both real inventory data
-# and Moleman's abstract catalog / the staging boxes.
-func _make_slot_visual(item_id: String, count: int, on_click: Callable) -> Panel:
-	var panel = Panel.new()
-	panel.custom_minimum_size = Vector2(48, 48)
-	var style = StyleBoxFlat.new()
-	style.bg_color = Color(0.08, 0.08, 0.08)
-	style.set_border_width_all(2)
-	style.border_color = Color(0.45, 0.45, 0.45)
-	panel.add_theme_stylebox_override("panel", style)
-
-	var icon = ColorRect.new()
-	icon.anchor_left = 0.15
-	icon.anchor_right = 0.85
-	icon.anchor_top = 0.15
-	icon.anchor_bottom = 0.85
-	icon.color = ItemSlotScript.ITEM_COLORS.get(item_id, Color(0.5, 0.5, 0.5))
-	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	panel.add_child(icon)
-
-	var label = Label.new()
-	label.anchor_left = 0.0
-	label.anchor_right = 0.95
-	label.anchor_top = 0.55
-	label.anchor_bottom = 1.0
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
-	label.text = str(count) if count > 0 else ""
-	label.add_theme_font_size_override("font_size", 11)
-	label.add_theme_color_override("font_color", Color.WHITE)
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	panel.add_child(label)
-
-	panel.tooltip_text = ItemSlotScript.ITEM_NAMES.get(item_id, item_id)
-	panel.gui_input.connect(func(event):
-		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
-			on_click.call()
-	)
-	return panel
+	_view.focus_first()
 
 func _refresh_all() -> void:
-	_refresh_stock_grid()
-	_refresh_player_grid()
-	_refresh_staging_grid(_wanted_grid, _wanted_items)
-	_refresh_staging_grid(_offer_grid, _offered_items)
-	_update_cost_display()
+	_refresh_stash()
+	_refresh_bag()
+	_refresh_staging("get", _wanted_items)
+	_refresh_staging("give", _offered_items)
+	_update_needs()
 
-func _refresh_stock_grid() -> void:
-	for child in _stock_grid.get_children():
-		child.queue_free()
+func _refresh_stash() -> void:
+	_stash_ids.clear()
+	var items: Array = []
 	for item_id in STOCK_ITEMS:
 		var remaining = _remaining_stock(item_id) - _wanted_items.get(item_id, 0)
 		if remaining <= 0:
 			continue
-		var slot = _make_slot_visual(item_id, remaining, _on_stock_item_clicked.bind(item_id))
-		_stock_grid.add_child(slot)
+		_stash_ids.append(item_id)
+		items.append({"icon": _icon_for(item_id), "count": remaining})
+	_view.set_items("stash", items)
 
-# Player's real inventory count minus whatever's currently staged in the offer box
-func _available_count(item_id: String) -> int:
-	return _count_of(item_id) - _offered_items.get(item_id, 0)
-
-func _refresh_player_grid() -> void:
-	for child in _player_grid.get_children():
-		child.queue_free()
+func _refresh_bag() -> void:
+	_bag_ids.clear()
+	var items: Array = []
 	var seen: Dictionary = {}
 	for slot in GameData.inventory_slots:
 		if slot["item"] == "":
@@ -134,15 +75,74 @@ func _refresh_player_grid() -> void:
 		var avail = _available_count(item_id)
 		if avail <= 0:
 			continue
-		var slot = _make_slot_visual(item_id, avail, _on_player_item_clicked.bind(item_id))
-		_player_grid.add_child(slot)
+		_bag_ids.append(item_id)
+		items.append({"icon": _icon_for(item_id), "count": avail})
+	_view.set_items("bag", items)
 
-func _refresh_staging_grid(grid: GridContainer, items: Dictionary) -> void:
-	for child in grid.get_children():
-		child.queue_free()
-	for item_id in items.keys():
-		var slot = _make_slot_visual(item_id, items[item_id], _on_staged_item_clicked.bind(grid, items, item_id))
-		grid.add_child(slot)
+func _refresh_staging(list: String, items_dict: Dictionary) -> void:
+	var items: Array = []
+	for item_id in items_dict.keys():
+		items.append({"icon": _icon_for(item_id), "count": items_dict[item_id]})
+	_view.set_items(list, items)
+
+func _icon_for(item_id: String) -> Texture2D:
+	if ItemSlotScript.ITEM_ICONS.has(item_id):
+		return load(ItemSlotScript.ITEM_ICONS[item_id])
+	return ItemSlotScript._flat_color_texture(ItemSlotScript.ITEM_COLORS.get(item_id, Color(0.5, 0.5, 0.5)))
+
+func _on_item_pressed(list: String, index: int, mouse_button: int) -> void:
+	if mouse_button != MOUSE_BUTTON_LEFT:
+		return
+	match list:
+		"stash":
+			if index < _stash_ids.size():
+				_on_stock_item_clicked(_stash_ids[index])
+		"bag":
+			if index < _bag_ids.size():
+				_on_player_item_clicked(_bag_ids[index])
+		"get":
+			var keys = _wanted_items.keys()
+			if index < keys.size():
+				_wanted_items[keys[index]] -= 1
+				if _wanted_items[keys[index]] <= 0:
+					_wanted_items.erase(keys[index])
+				_refresh_all()
+		"give":
+			var keys = _offered_items.keys()
+			if index < keys.size():
+				_offered_items[keys[index]] -= 1
+				if _offered_items[keys[index]] <= 0:
+					_offered_items.erase(keys[index])
+				_refresh_all()
+
+# Hover note under the bag/stash art: item name, and how many she has (bag)
+# or the price (stash) — using the real price from the project.
+func _on_item_hovered(list: String, index: int) -> void:
+	if list == "bag":
+		if index == -1 or index >= _bag_ids.size():
+			_view.set_note("bag", "", "")
+			return
+		var item_id = _bag_ids[index]
+		_view.set_note("bag", ItemSlotScript.ITEM_NAMES.get(item_id, item_id), "Have: %d" % _available_count(item_id))
+	elif list == "stash":
+		if index == -1 or index >= _stash_ids.size():
+			_view.set_note("stash", "", "")
+			return
+		var item_id = _stash_ids[index]
+		_view.set_note("stash", ItemSlotScript.ITEM_NAMES.get(item_id, item_id), _price_text(item_id))
+
+func _price_text(item_id: String) -> String:
+	if GameData.RESPEC_REGISTRY.has(item_id):
+		return "%d Ore, %d Herb" % [RESPEC_ORE_COST, RESPEC_HERB_COST]
+	if GameData.HERB_REGISTRY.has(item_id):
+		return "%d Ore" % TRADE_RATE
+	if GameData.ORE_REGISTRY.has(item_id):
+		return "%d Herb" % TRADE_RATE
+	return ""
+
+# Player's real inventory count minus whatever's currently staged in "give"
+func _available_count(item_id: String) -> int:
+	return _count_of(item_id) - _offered_items.get(item_id, 0)
 
 # "respec" is its own category — those two items don't belong to either
 # registry, and cost differently (both ore AND herb, not one or the other).
@@ -160,9 +160,7 @@ func _on_stock_item_clicked(item_id: String) -> void:
 	if already_wanted >= _remaining_stock(item_id):
 		return
 	_wanted_items[item_id] = already_wanted + 1
-	_refresh_stock_grid()
-	_refresh_staging_grid(_wanted_grid, _wanted_items)
-	_update_cost_display()
+	_refresh_all()
 
 func _on_player_item_clicked(item_id: String) -> void:
 	if not _is_valid_offer_item(item_id):
@@ -175,11 +173,9 @@ func _on_player_item_clicked(item_id: String) -> void:
 	if have >= needed:
 		return
 	_offered_items[item_id] = _offered_items.get(item_id, 0) + 1
-	_refresh_player_grid()
-	_refresh_staging_grid(_offer_grid, _offered_items)
-	_update_cost_display()
+	_refresh_all()
 
-# Only accept an item as payment if the Wanted box currently needs that category —
+# Only accept an item as payment if the "get" box currently needs that category —
 # stops staging herbs when nothing wanted actually costs herbs, and vice versa.
 func _is_valid_offer_item(item_id: String) -> bool:
 	var cat = _category_of(item_id)
@@ -199,7 +195,7 @@ func _remaining_stock(item_id: String) -> int:
 	return STOCK_LIMIT - purchased
 
 # Ores cost herbs, herbs cost ores, respec potions cost both — summed across
-# everything currently in the Wanted box, however mixed it is.
+# everything currently staged in "get", however mixed it is.
 func _needed_ore() -> int:
 	var total = 0
 	for item_id in _wanted_items.keys():
@@ -215,15 +211,6 @@ func _needed_herb() -> int:
 			"ore": total += _wanted_items[item_id] * TRADE_RATE
 			"respec": total += _wanted_items[item_id] * RESPEC_HERB_COST
 	return total
-
-func _on_staged_item_clicked(grid: GridContainer, items: Dictionary, item_id: String) -> void:
-	items[item_id] -= 1
-	if items[item_id] <= 0:
-		items.erase(item_id)
-	_refresh_stock_grid()
-	_refresh_staging_grid(grid, items)
-	_refresh_player_grid()
-	_update_cost_display()
 
 func _count_of(item_id: String) -> int:
 	var total = 0
@@ -248,28 +235,28 @@ func _offered_count_of_category(category: String) -> int:
 			total += _offered_items[item_id]
 	return total
 
-func _update_cost_display() -> void:
+func _update_needs() -> void:
 	if _total_wanted() == 0:
-		_cost_label.text = "Click items to buy, then items to pay with."
-		_trade_button.disabled = true
-		_trade_button_style.border_color = TRADE_BORDER_BLOCKED
+		_view.set_needs([])
+		_view.set_trade_enabled(false)
 		return
 	var ore_needed = _needed_ore()
 	var herb_needed = _needed_herb()
 	var ore_have = _offered_count_of_category("ore")
 	var herb_have = _offered_count_of_category("herb")
-	var parts: Array = []
-	if ore_needed > 0:
-		parts.append("Ore: %d/%d" % [ore_have, ore_needed])
+	var rows: Array = []
 	if herb_needed > 0:
-		parts.append("Herb: %d/%d" % [herb_have, herb_needed])
-	_cost_label.text = "    ".join(parts)
+		rows.append({"name": "HERBS", "have": herb_have, "need": herb_needed})
+	if ore_needed > 0:
+		rows.append({"name": "ORES", "kind": "ores", "have": ore_have, "need": ore_needed})
+	_view.set_needs(rows)
 	# Exact match required — over-offering blocks the trade the same as under-offering
-	_trade_button.disabled = ore_have != ore_needed or herb_have != herb_needed
-	_trade_button_style.border_color = TRADE_BORDER_BLOCKED if _trade_button.disabled else TRADE_BORDER_READY
+	_view.set_trade_enabled(ore_have == ore_needed and herb_have == herb_needed)
 
 func _on_trade_pressed() -> void:
-	if _trade_button.disabled:
+	if _total_wanted() == 0:
+		return
+	if _offered_count_of_category("ore") != _needed_ore() or _offered_count_of_category("herb") != _needed_herb():
 		return
 	for item_id in _offered_items.keys():
 		_deduct_item(item_id, _offered_items[item_id])

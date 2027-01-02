@@ -1,0 +1,11 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://assets/glint_light/glint_light.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/glint_light/glint_light.png" id="2"]
+
+[node name="GlintLight" type="PointLight2D"]
+texture_filter = 1
+color = Color(0, 0.95, 1.6, 1)
+energy = 0.45
+texture = ExtResource("2")
+script = ExtResource("1")

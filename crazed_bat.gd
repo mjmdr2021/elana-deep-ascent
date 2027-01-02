@@ -75,6 +75,11 @@ func _move(delta: float) -> void:
 			return
 
 	if target:
+		# assets/bat -- _clinging only ever got cleared in the idle/no-target
+		# branch below, so a bat that aggroed while clung to the ceiling kept
+		# showing its sleep pose through the whole windup/dash/bite.
+		if _clinging:
+			_set_clinging(false)
 		if _bat_cooldown <= 0.0 and global_position.distance_to(target.global_position) <= attack_range:
 			_start_windup()
 			return
@@ -105,15 +110,11 @@ func _move(delta: float) -> void:
 # this happened, since it only auto-resumes after a STUN specifically).
 var _clinging: bool = false
 
+# assets/bat -- used to pause the generic flap frame in place; now that
+# clinging has its own real "sleep" pose (see _update_sprite() below), just
+# tracking the flag is enough, the animation switch itself handles play/pause.
 func _set_clinging(clinging: bool) -> void:
-	if clinging:
-		if _sprite:
-			_sprite.pause()
-		_clinging = true
-	elif _clinging:
-		_clinging = false
-		if _sprite:
-			_sprite.play()
+	_clinging = clinging
 
 func _pick_idle_mode() -> void:
 	_idle_switch_timer = randf_range(3.0, 6.0)
@@ -156,3 +157,36 @@ func _check_attack_hit() -> void:
 		target.take_damage(attack_damage, false, self)
 		if target.has_method("add_camera_trauma"):
 			target.add_camera_trauma(0.2)
+
+# assets/bat -- real art's own anim names (sleep/wake/fly/windup/dash/bite/
+# to_sleep/death/death_fall/death_land) don't match base_enemy.gd's generic
+# idle/walk/attack, and this bat faces right natively (base_enemy.gd's own
+# flip rule assumes left-facing art). Movement/attack timing is untouched --
+# this only decides which existing frame plays.
+const DEATH_FX := preload("res://assets/bat/bat_death_fx.tscn")
+
+func _update_sprite() -> void:
+	if _sprite == null or _sprite.sprite_frames == null:
+		return
+	_sprite.flip_h = direction < 0
+	var anim: String = "fly"
+	if _clinging:
+		anim = "sleep"
+	elif _attack_state == AttackState.WINDUP:
+		anim = "windup"
+	elif _attack_state == AttackState.DASHING:
+		anim = "dash"
+	if not _sprite.sprite_frames.has_animation(anim):
+		anim = "fly"
+	if _sprite.animation != anim:
+		_sprite.play(anim)
+
+# Real death/fall/land sequence needs actual gravity+floor-collision to land
+# on properly -- hit_handler.gd's own death timing (flash, then queue_free()
+# 0.5s later) stays untouched, so this spawns a separate decorative "corpse"
+# that plays the fall out fully on its own and removes itself when done.
+func on_death() -> void:
+	var fx = DEATH_FX.instantiate()
+	fx.global_position = global_position
+	fx.get_node("Sprite").flip_h = _sprite.flip_h if _sprite else direction < 0
+	get_parent().call_deferred("add_child", fx)

@@ -47,7 +47,6 @@ var _charge_state: ChargeState = ChargeState.IDLE
 var _charge_timer: float = 0.0
 var _dash_direction: int = 1
 var _hit_this_charge: bool = false
-var _stun_indicator: Label = null
 
 func _ready() -> void:
 	super._ready()
@@ -133,17 +132,7 @@ func _end_charge_stunned() -> void:
 	velocity.x = 0
 	_charge_state = ChargeState.RECOVER
 	_charge_timer = recover_time
-	_show_stun_indicator()
-
-func _show_stun_indicator() -> void:
-	if is_instance_valid(_stun_indicator):
-		return
-	_stun_indicator = GameData.make_stun_indicator()
-	add_child(_stun_indicator)
-	await get_tree().create_timer(stun_duration).timeout
-	if is_instance_valid(_stun_indicator):
-		_stun_indicator.queue_free()
-		_stun_indicator = null
+	GameData.show_stun_stars(self, stun_duration)
 
 # Generic hit_handler.gd hook — blocks damage from anything except a
 # warhammer hit while actively dashing.

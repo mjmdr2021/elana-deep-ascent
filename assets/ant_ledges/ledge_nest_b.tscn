@@ -1,0 +1,20 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Texture2D" path="res://assets/ant_ledges/ledge_nest_b.png" id="1"]
+
+[sub_resource type="RectangleShape2D" id="s"]
+size = Vector2(16, 4)
+
+[node name="LedgeNestB" type="StaticBody2D"]
+collision_layer = 1
+
+[node name="Sprite" type="Sprite2D" parent="."]
+texture_filter = 1
+texture = ExtResource("1")
+centered = false
+offset = Vector2(-8, 0)
+
+[node name="Shape" type="CollisionShape2D" parent="."]
+position = Vector2(0, 2)
+shape = SubResource("s")
+one_way_collision = true

@@ -1,6 +1,7 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://ant_egg.gd" id="1_egg"]
+[ext_resource type="Script" path="res://assets/ant_queen/ant_egg_art.gd" id="2_art"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_egg_hurt"]
 size = Vector2(18, 18)
@@ -9,6 +10,7 @@ size = Vector2(18, 18)
 script = ExtResource("1_egg")
 
 [node name="ColorRect" type="ColorRect" parent="."]
+visible = false
 anchors_preset = 8
 anchor_left = 0.5
 anchor_top = 0.5
@@ -21,6 +23,9 @@ offset_bottom = 9.0
 grow_horizontal = 2
 grow_vertical = 2
 color = Color(0.85, 0.8, 0.55, 1)
+
+[node name="AntEggArt" type="Sprite2D" parent="."]
+script = ExtResource("2_art")
 
 [node name="Hurtbox" type="Area2D" parent="."]
 collision_layer = 4

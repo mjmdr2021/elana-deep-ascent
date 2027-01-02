@@ -74,8 +74,9 @@ func on_hit(hit_direction: int, damage: int, is_magic: bool = false, _attacker: 
 		HUD.hide_prompt("ore_break_hint")
 	hp -= damage
 	GameData.spawn_damage_number(damage, global_position)
+	_spawn_hit_debris(hit_direction)
 	if hp <= 0:
-		_on_threshold_reached()
+		_on_threshold_reached(hit_direction)
 		return
 	if _flash_material != null:
 		_flash_material.set_shader_parameter("flash_amount", 1.0)
@@ -91,10 +92,20 @@ func on_hit(hit_direction: int, damage: int, is_magic: bool = false, _attacker: 
 # Override point for subclasses (e.g. ore_mine.gd) — same "extends + override
 # one seam" pattern wood_debris.gd uses on vine_gate.gd's _is_valid_hit().
 # Default behavior is the original ore node: break permanently.
-func _on_threshold_reached() -> void:
+func _on_threshold_reached(hit_direction: int = 0) -> void:
 	GameData.mark_removed(get_tree().current_scene.scene_file_path, name)
+	var sprite := get_node_or_null("Sprite2D")
+	if sprite:
+		Shatter.destroy(sprite, "ore", INF, Vector2(hit_direction, 0))
 	drop_ores()
 	queue_free()
+
+# Override point for ore_mine.gd's assets/effects_update Shatter debris
+# (README part 1: "Ore in the mine" — chips on every hit, never destroyed).
+# No-op here: a regular ore node already breaks open via drop_ores()/
+# queue_free() on its own and isn't one of this pack's 4 listed things.
+func _spawn_hit_debris(_hit_direction: int) -> void:
+	pass
 
 # Purely cosmetic -- bounces the sprite up and back down, no gameplay
 # effect. Animated via position, never scale, same "never scale sprites"

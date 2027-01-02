@@ -2,12 +2,14 @@
 
 [ext_resource type="Script" path="res://ant_queen.gd" id="1_queen"]
 [ext_resource type="Script" path="res://hit_handler.gd" id="2_hit_handler"]
+[ext_resource type="Script" path="res://assets/ant_queen/ant_queen_art.gd" id="3_art"]
+[ext_resource type="Script" path="res://assets/ant_queen/ant_queen_fx.gd" id="4_fx"]
 
-[sub_resource type="RectangleShape2D" id="RectangleShape2D_body"]
-size = Vector2(128, 64)
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_belly"]
+size = Vector2(140, 83)
 
-[sub_resource type="RectangleShape2D" id="RectangleShape2D_hurt"]
-size = Vector2(128, 64)
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_head"]
+size = Vector2(40, 32)
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_aggro"]
 size = Vector2(300, 150)
@@ -24,10 +26,16 @@ xp_reward = 200
 hp_regen = 5.0
 attack_damage = 0
 
-[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
-shape = SubResource("RectangleShape2D_body")
+[node name="Belly" type="CollisionShape2D" parent="."]
+position = Vector2(0, -9.5)
+shape = SubResource("RectangleShape2D_belly")
+
+[node name="Head" type="CollisionShape2D" parent="."]
+position = Vector2(-106, 16)
+shape = SubResource("RectangleShape2D_head")
 
 [node name="ColorRect" type="ColorRect" parent="."]
+visible = false
 anchors_preset = 8
 anchor_left = 0.5
 anchor_top = 0.5
@@ -41,12 +49,26 @@ grow_horizontal = 2
 grow_vertical = 2
 color = Color(0.45, 0.32, 0.08, 1)
 
+[node name="AntQueenArt" type="Sprite2D" parent="."]
+position = Vector2(-128, -84)
+scale = Vector2(1, 1)
+script = ExtResource("3_art")
+fx = NodePath("AntQueenFx")
+
+[node name="AntQueenFx" type="Node2D" parent="AntQueenArt"]
+script = ExtResource("4_fx")
+
 [node name="Hurtbox" type="Area2D" parent="."]
 collision_layer = 4
 collision_mask = 0
 
-[node name="CollisionShape2D" type="CollisionShape2D" parent="Hurtbox"]
-shape = SubResource("RectangleShape2D_hurt")
+[node name="Belly" type="CollisionShape2D" parent="Hurtbox"]
+position = Vector2(0, -9.5)
+shape = SubResource("RectangleShape2D_belly")
+
+[node name="Head" type="CollisionShape2D" parent="Hurtbox"]
+position = Vector2(-106, 16)
+shape = SubResource("RectangleShape2D_head")
 
 [node name="AggroZone" type="Area2D" parent="."]
 position = Vector2(150, 0)

@@ -14,11 +14,28 @@ const BASE_THRESHOLD: int = 60  # 2x ore_node.gd's own base of 30
 # is the "full" value it gets reset to, which itself grows every burst.
 var _threshold: int = BASE_THRESHOLD
 
+# assets/ore_vein -- one picture per real drop type (RANDOM never reaches
+# here: super._ready() below resolves it to a concrete OreType first).
+const ORE_TEXTURES: Dictionary = {
+	OreType.SWORD: preload("res://assets/ore_vein/ore_vein_sword.png"),
+	OreType.CHAIN_CLAW: preload("res://assets/ore_vein/ore_vein_chain_claw.png"),
+	OreType.SPEAR: preload("res://assets/ore_vein/ore_vein_spear.png"),
+	OreType.WARHAMMER: preload("res://assets/ore_vein/ore_vein_warhammer.png"),
+}
+
 func _ready() -> void:
 	super._ready()
 	hp = _threshold
+	var sprite := get_node_or_null("Sprite2D")
+	if sprite:
+		sprite.texture = ORE_TEXTURES[ore_type]
 
-func _on_threshold_reached() -> void:
+func _on_threshold_reached(_hit_direction: int = 0) -> void:
 	drop_ores()
 	_threshold += THRESHOLD_GROWTH
 	hp = _threshold
+
+func _spawn_hit_debris(hit_direction: int) -> void:
+	var sprite := get_node_or_null("Sprite2D")
+	if sprite:
+		Shatter.chips(sprite, "ore", Vector2.INF, Vector2(hit_direction, 0))

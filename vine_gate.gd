@@ -4,6 +4,7 @@ extends StaticBody2D
 @export var regen_rate: float = 8.0       # HP restored per second once regen kicks in
 @export var regen_delay: float = 1.5      # seconds since the last hit before regen starts
 @export var contact_damage: int = 0       # 0 = no damage on contact (non-spiky variant)
+@export var shatter_style: String = ""    # "", "rock", "wood" — see assets/effects_update/README.md part 1. "" = no debris (plain/spiky vine gates)
 
 const CONTACT_TICK_INTERVAL: float = 0.5
 
@@ -12,6 +13,7 @@ var _time_since_last_hit: float = 0.0
 var _contact_tick_timer: float = 0.0
 var original_color: Color
 var _flash_material: ShaderMaterial = null
+var _sprite: Sprite2D = null
 
 func _ready():
 	if GameData.is_removed(get_tree().current_scene.scene_file_path, name):
@@ -23,16 +25,17 @@ func _ready():
 	add_to_group("hazards")
 	hp = max_hp
 	original_color = $ColorRect.color
-	var sprite = get_node_or_null("Sprite2D")
-	if sprite:
+	_sprite = get_node_or_null("Sprite2D")
+	if _sprite:
 		_flash_material = ShaderMaterial.new()
 		_flash_material.shader = preload("res://hit_flash.gdshader")
-		sprite.material = _flash_material
+		_sprite.material = _flash_material
 
 func _process(delta: float) -> void:
 	_time_since_last_hit += delta
 	if _time_since_last_hit >= regen_delay and hp < max_hp:
 		hp = min(hp + regen_rate * delta, max_hp)
+		_update_damage_visual(hp / float(max_hp))
 
 	if contact_damage > 0 and has_node("ContactArea"):
 		_contact_tick_timer -= delta
@@ -58,6 +61,12 @@ func _is_valid_hit(is_magic: bool) -> bool:
 		return false
 	return GameData.current_weapon in ["sword", "spear", "chain_claw"]
 
+# Override point for subclasses with a damaged-texture swap (rock_gate.gd) —
+# ratio is hp/max_hp. No-op here, so plain/spiky vine gates and wood debris
+# (no damaged art of their own) are unaffected.
+func _update_damage_visual(_ratio: float) -> void:
+	pass
+
 func on_hit(hit_direction: int, damage: int, is_magic: bool = false, _attacker: Node = null) -> void:
 	if hp <= 0:
 		return
@@ -67,9 +76,14 @@ func on_hit(hit_direction: int, damage: int, is_magic: bool = false, _attacker: 
 	GameData.spawn_damage_number(damage, global_position)
 	_time_since_last_hit = 0.0
 	if hp <= 0:
+		if shatter_style != "" and _sprite:
+			Shatter.destroy(_sprite, shatter_style, INF, Vector2(hit_direction, 0))
 		GameData.mark_removed(get_tree().current_scene.scene_file_path, name)
 		queue_free()
 		return
+	_update_damage_visual(hp / float(max_hp))
+	if shatter_style != "" and _sprite:
+		Shatter.chips(_sprite, shatter_style, Vector2.INF, Vector2(hit_direction, 0))
 	if _flash_material != null:
 		_flash_material.set_shader_parameter("flash_amount", 1.0)
 	else:

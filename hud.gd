@@ -67,13 +67,13 @@ func _make_hud_button(base_name: String, key_path: String) -> TextureButton:
 var hp_fill: TextureProgressBar
 var hp_bg: TextureRect
 var _hp_fill_tip: TextureRect
-# Persistent top-of-screen boss HP bar — separate from any floating HPBar a
-# boss scene draws above itself (e.g. hollowfang.gd's own), only visible
-# while a "bosses"-group member is actually in the scene and alive.
-var _boss_hp_root: Control
-var _boss_hp_bg: ColorRect
-var _boss_hp_fill: ColorRect
-var _boss_hp_name_label: Label
+# Top-of-screen windows (assets/ui_windows/top): area name banner, pickup
+# notes and the boss HP bar. Each boss's own floating HPBar (e.g.
+# hollowfang.gd's) is hidden in favor of _boss_bar_window now.
+var _area_name_window: Control = null
+var _pickups_window: Control = null
+var _boss_bar_window: Control = null
+var _boss_bar_active: bool = false
 var _current_boss: Node = null
 var inventory_overlay: Control
 var _inventory_desc_label: Label
@@ -100,6 +100,7 @@ var _herb_ore_dex_page: int = 0
 var _herb_ore_dex_category: String = "herb"
 
 var _death_screen_active: bool = false
+var _death_screen: DeathScreen = null
 var _dialogue_layer: CanvasLayer
 var _dialogue_box: Control
 var _dialogue_lines: Array = []
@@ -121,6 +122,10 @@ var _prompt_box: Control
 var _prompt_active: bool = false
 var _prompt_id: String = ""
 var quickslot_slot_nodes: Array = []
+# Set while start_first_ore_tutorial()'s freeze is active — the one quickslot
+# index _unhandled_input() will still accept a number-key press for while
+# GameData.in_cutscene otherwise blocks every other key. -1 when inactive.
+var _ore_tutorial_slot_idx: int = -1
 var inventory_slot_nodes: Array = []
 var selected_slot = 0
 var wall_jump_button: Button
@@ -184,14 +189,17 @@ var _char_toggle_btn: TextureButton = null
 var _glint_toggle_btn: TextureButton = null
 var _skill_toggle_btn: TextureButton = null
 var _inv_toggle_btn: TextureButton = null
+var _glint_toggle_sparkles: Sparkles = null
+var _skill_toggle_sparkles: Sparkles = null
 var _stack_labels: Dictionary = {}
 var _hp_text: Label = null
-var _sp_badge: Label = null
-var _sp_badge_bg: TextureRect = null
 var _dev_toggle_canvas: CanvasLayer = null
 var _level_label: Label = null
 var _danger_sense_overlay: ColorRect = null
 var _danger_sense_tween: Tween = null
+
+var _damage_vignette_overlay: ColorRect = null
+var _damage_vignette_tween: Tween = null
 # GameData.current_weapon -> gauge.tscn's expected ore id (gauge.gd's own
 # comment lists the full set it accepts) — "fist" has no entry on purpose,
 # since the ore gauge only ever shows while GameData.glint_hp > 0 (i.e. an
@@ -244,7 +252,7 @@ func _ready():
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_setup_toggles()
 	_setup_bottom_hud()
-	_setup_boss_hp_bar()
+	_setup_top_hud()
 	_setup_inventory()
 	_setup_character_screen()
 	_setup_skill_tree()
@@ -254,12 +262,14 @@ func _ready():
 	_setup_full_map()
 	_setup_options()
 	_setup_danger_sense_overlay()
+	_setup_damage_vignette_overlay()
 	_setup_dialogue_box()
 	_setup_skip_button()
 	_setup_flash_overlay()
 	_setup_prompt_box()
 	_setup_debug_overlay()
 	_setup_dev_log_overlay()
+	_setup_death_screen()
 
 const DIALOGUE_WORLD_OFFSET: Vector2 = Vector2(0, -25)  # above Elana's head
 
@@ -513,6 +523,41 @@ func flash_danger_sense_overlay(duration: float) -> void:
 	_danger_sense_tween.tween_interval(max(0.0, duration - 0.55))
 	_danger_sense_tween.tween_property(_danger_sense_overlay, "color:a", 0.0, 0.4)
 
+# Red border that fades inward from the screen edges — flashes whenever
+# Elana takes a landed hit (elana.gd's take_damage()), on its own high
+# CanvasLayer so it's visible over every other window (inventory, skill
+# tree, etc.), same reasoning as the debug/flash overlays above. Layer 45
+# sits above every normal UI window (big windows are 10-26, dialogue/
+# options/story-flash are 30-31) but below the dev-only debug text (50).
+func _setup_damage_vignette_overlay() -> void:
+	var canvas = CanvasLayer.new()
+	canvas.layer = 45
+	add_child(canvas)
+	_gameplay_layers.append(canvas)
+	_damage_vignette_overlay = ColorRect.new()
+	_damage_vignette_overlay.color = Color(0, 0, 0, 0)
+	_damage_vignette_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_damage_vignette_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://damage_vignette.gdshader")
+	_damage_vignette_overlay.material = mat
+	canvas.add_child(_damage_vignette_overlay)
+
+# Flashes the border to full strength, then fades it back out over duration.
+# Killing/restarting the tween (rather than letting two overlap) means a
+# fast follow-up hit restarts the flash at full strength instead of fighting
+# a fade already in progress.
+func flash_damage_vignette(duration: float = 0.5) -> void:
+	if _damage_vignette_overlay == null:
+		return
+	if _damage_vignette_tween != null and _damage_vignette_tween.is_valid():
+		_damage_vignette_tween.kill()
+	var mat: ShaderMaterial = _damage_vignette_overlay.material
+	mat.set_shader_parameter("intensity", 1.0)
+	_damage_vignette_tween = create_tween()
+	_damage_vignette_tween.tween_method(
+		func(v): mat.set_shader_parameter("intensity", v), 1.0, 0.0, duration)
+
 func set_hud_visible(show: bool) -> void:
 	_hud_visible = show
 	for layer in _gameplay_layers:
@@ -627,6 +672,23 @@ func _update_button_modulate_glow(btn: CanvasItem, lit: bool) -> void:
 		btn.modulate = Color(1.0, 0.92, 0.55).lerp(Color.WHITE, 1.0 - pulse)
 	else:
 		btn.modulate = Color.WHITE
+
+# assets/effects_update README part 2 — "Elana and Glint skill tree buttons
+# on the HUD" row of its Sparkles table. Every image here is already 4x
+# (see assets/ui_windows/hud/README.md), so pixel_size is 4 like the rest
+# of that table's HUD/skill-tree entries. Added as a plain child, after the
+# button's own texture, so it draws on top without taking mouse input
+# (Sparkles is a Node2D, not a Control — it never participates in the
+# button's own click handling).
+func _make_button_sparkles(btn: TextureButton) -> Sparkles:
+	var s := Sparkles.new()
+	s.glow = true
+	s.amount = 4
+	s.area = Rect2(0, 0, 14, 14)
+	s.pixel_size = 4.0
+	s.on = false
+	btn.add_child(s)
+	return s
 
 func _setup_toggles():
 	var canvas = CanvasLayer.new()
@@ -1032,7 +1094,7 @@ func _setup_bottom_hud():
 	stack_box_bg.anchor_left = 0.5
 	stack_box_bg.anchor_right = 0.5
 	stack_box_bg.offset_left = right_col_x
-	stack_box_bg.offset_top = 64
+	stack_box_bg.offset_top = 78
 	stack_box_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	content_layer.add_child(stack_box_bg)
 
@@ -1041,44 +1103,27 @@ func _setup_bottom_hud():
 	# use the same font/color system as everything else instead of their own
 	# baked-in art.
 	var miner_font = preload("res://assets/ui_windows/shared/miner_label.tres")
-	for entry in [["oc", "OVERCHARGE", 4], ["cb", "COMBO", 28], ["ex", "EXECUTIONER", 52]]:
+	for entry in [["oc", "OVERCHARGE", 2], ["cb", "COMBO", 26], ["ex", "EXECUTIONER", 50]]:
 		var name_lbl = Label.new()
 		name_lbl.text = entry[1]
-		name_lbl.position = Vector2(4, entry[2])
-		name_lbl.size = Vector2(136, 20)
+		name_lbl.position = Vector2(2, entry[2])
+		name_lbl.size = Vector2(172, 24)
 		name_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		name_lbl.add_theme_font_override("font", miner_font)
-		name_lbl.add_theme_font_size_override("font_size", 16)
+		name_lbl.add_theme_font_size_override("font_size", 28)
 		name_lbl.add_theme_color_override("font_color", Color(0.5412, 0.5059, 0.4784))
 		stack_box_bg.add_child(name_lbl)
 		var lbl = Label.new()
 		lbl.text = "×0"
-		lbl.position = Vector2(140, entry[2])
-		lbl.size = Vector2(28, 20)
+		lbl.position = Vector2(172, entry[2])
+		lbl.size = Vector2(62, 24)
 		lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		lbl.add_theme_font_override("font", miner_font)
-		lbl.add_theme_font_size_override("font_size", 16)
+		lbl.add_theme_font_size_override("font_size", 28)
 		lbl.add_theme_color_override("font_color", Color(0.5412, 0.5059, 0.4784))
 		stack_box_bg.add_child(lbl)
 		_stack_labels[entry[0]] = {"name": name_lbl, "label": lbl}
 
-	_sp_badge_bg = TextureRect.new()
-	_sp_badge_bg.anchor_left = 0.5
-	_sp_badge_bg.anchor_right = 0.5
-	_sp_badge_bg.offset_left = right_col_x
-	_sp_badge_bg.offset_top = 146
-	_sp_badge_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_sp_badge_bg.visible = false
-	content_layer.add_child(_sp_badge_bg)
-
-	_sp_badge = Label.new()
-	_sp_badge.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_sp_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_sp_badge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_sp_badge.add_theme_font_override("font", miner_font)
-	_sp_badge.add_theme_font_size_override("font_size", 16)
-	_sp_badge.add_theme_color_override("font_color", Color(1, 0.8314, 0.3608))
-	_sp_badge_bg.add_child(_sp_badge)
 
 	# Dictionary/map toggle buttons (M = Map, V = Items & Monsters, H = Herbs
 	# & Ores), left of the quickslot bar, mirroring the C/G/S/I row on the right.
@@ -1139,12 +1184,14 @@ func _setup_bottom_hud():
 	_glint_toggle_btn = _make_hud_button("button_glint", "06_buttons_right/keys/key_G.png")
 	_glint_toggle_btn.pressed.connect(_toggle_glint_skill_tree)
 	toggle_hbox.add_child(_glint_toggle_btn)
+	_glint_toggle_sparkles = _make_button_sparkles(_glint_toggle_btn)
 
 	_skill_toggle_btn = _make_textured_button(
 		"06_buttons_right/K_skill_tree_normal.png", "06_buttons_right/K_skill_tree_hover.png",
 		"06_buttons_right/K_skill_tree_pressed.png", "06_buttons_right/keys/key_K.png")
 	_skill_toggle_btn.pressed.connect(_toggle_skill_tree)
 	toggle_hbox.add_child(_skill_toggle_btn)
+	_skill_toggle_sparkles = _make_button_sparkles(_skill_toggle_btn)
 
 	_inv_toggle_btn = _make_hud_button("button_inventory", "06_buttons_right/keys/key_I.png")
 	_inv_toggle_btn.pressed.connect(_toggle_inventory)
@@ -1255,51 +1302,30 @@ func _setup_bottom_hud():
 	_ore_gauge.gui_input.connect(_on_ore_icon_input)
 	content_layer.add_child(_ore_gauge)
 
-func _setup_boss_hp_bar() -> void:
+func _setup_top_hud() -> void:
 	var layer = CanvasLayer.new()
-	layer.layer = 5
+	layer.layer = 5  # same layer as the bottom bar's own CanvasLayer, below every big window (inventory/map/pause are all 10+)
 	add_child(layer)
 	_gameplay_layers.append(layer)
 
-	var bar_width = 480
-	_boss_hp_root = Control.new()
-	_boss_hp_root.anchor_left = 0.5
-	_boss_hp_root.anchor_right = 0.5
-	_boss_hp_root.offset_left = -bar_width / 2.0
-	_boss_hp_root.offset_right = bar_width / 2.0
-	_boss_hp_root.offset_top = 18
-	_boss_hp_root.offset_bottom = 44
-	_boss_hp_root.visible = false
-	layer.add_child(_boss_hp_root)
+	_area_name_window = preload("res://assets/ui_windows/top/area_name.tscn").instantiate()
+	layer.add_child(_area_name_window)
 
-	_boss_hp_name_label = Label.new()
-	_boss_hp_name_label.anchor_left = 0.0
-	_boss_hp_name_label.anchor_right = 1.0
-	_boss_hp_name_label.offset_top = -20
-	_boss_hp_name_label.offset_bottom = -2
-	_boss_hp_name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_boss_hp_name_label.add_theme_font_size_override("font_size", 16)
-	_boss_hp_name_label.add_theme_color_override("font_color", Color(0.9, 0.85, 0.7))
-	_boss_hp_root.add_child(_boss_hp_name_label)
+	_pickups_window = preload("res://assets/ui_windows/top/pickups.tscn").instantiate()
+	layer.add_child(_pickups_window)
 
-	_boss_hp_bg = ColorRect.new()
-	_boss_hp_bg.color = Color(0.1, 0.08, 0.08)
-	_boss_hp_bg.anchor_left = 0.0
-	_boss_hp_bg.anchor_right = 1.0
-	_boss_hp_bg.anchor_top = 0.0
-	_boss_hp_bg.anchor_bottom = 1.0
-	_boss_hp_root.add_child(_boss_hp_bg)
-
-	_boss_hp_fill = ColorRect.new()
-	_boss_hp_fill.color = Color(0.75, 0.12, 0.12)
-	_boss_hp_bg.add_child(_boss_hp_fill)
+	_boss_bar_window = preload("res://assets/ui_windows/top/boss_bar.tscn").instantiate()
+	layer.add_child(_boss_bar_window)
 
 # Shows/hides and fills the top-of-screen bar based on whether a
 # "bosses"-group member is currently in the scene and alive — works for
 # any future boss, not just Hollowfang, as long as it exposes hp/max_hp
 # (every boss so far does, same convention as regular enemies). Only
 # re-searches the group when the cached reference goes stale (dies/frees),
-# not every single frame.
+# not every single frame. Edge-triggered (show_boss()/hide_boss() only fire
+# on the visible<->hidden transition, set_hp() every active frame) rather
+# than calling show_boss() every frame, since that would restart its fade
+# tween continuously.
 func _update_boss_hp_bar() -> void:
 	# Only shows once the boss-arena reveal cutscene has actually started
 	# (GameData.boss_zoom_active, set by dialog_marker.gd's CAMERA_PAN
@@ -1309,18 +1335,57 @@ func _update_boss_hp_bar() -> void:
 	# reset_boss_camera() (boss death or player respawn), so hiding follows
 	# the same lifecycle automatically.
 	if not GameData.boss_zoom_active:
-		_boss_hp_root.visible = false
+		_deactivate_boss_bar()
 		return
 	if _current_boss == null or not is_instance_valid(_current_boss):
 		_current_boss = get_tree().get_first_node_in_group("bosses")
 	if _current_boss == null or not is_instance_valid(_current_boss) or _current_boss.hp <= 0:
-		_boss_hp_root.visible = false
+		_deactivate_boss_bar()
 		return
-	_boss_hp_root.visible = true
-	_boss_hp_name_label.text = _current_boss.name.to_upper()
-	if _boss_hp_bg.size.x > 0:
-		var ratio = clamp(float(_current_boss.hp) / float(_current_boss.max_hp), 0.0, 1.0)
-		_boss_hp_fill.size = Vector2(_boss_hp_bg.size.x * ratio, _boss_hp_bg.size.y)
+	if not _boss_bar_active:
+		# The boss bar takes over the top-center spot — don't let an area
+		# name banner be mid-fade there when the fight starts.
+		_area_name_window.hide_now()
+		_boss_bar_window.show_boss(tr(_current_boss.name), _current_boss.hp, _current_boss.max_hp)
+		_boss_bar_active = true
+		_prompt_box.top_margin = 152
+	else:
+		_boss_bar_window.set_hp(_current_boss.hp)
+
+func _deactivate_boss_bar() -> void:
+	if _boss_bar_active:
+		_boss_bar_window.hide_boss()
+		_boss_bar_active = false
+		_prompt_box.top_margin = 64
+
+# Called by area_trigger.gd whenever she walks through one of its markers.
+# Shows the banner on every genuine area change: moving between triggers
+# that share the same area_name is a no-op (same area, different marker),
+# but crossing into any other area always shows it again, even if she was
+# just there a moment ago and the banner is still mid-animation --
+# show_area() on the window itself kills any in-flight tween and restarts
+# clean, so this always overrides whatever's currently showing. Place a
+# trigger wherever a room's own area border actually is -- not tied to
+# room/scene boundaries, so one big room can span multiple named areas, or
+# several rooms can share one.
+# GameData.current_area (not a local var) holds which area she's in, since
+# it's saved/loaded with the rest of her progress -- without that, reloading
+# a save would forget it and treat her very next re-crossing of an already-
+# visited trigger as a brand new area change.
+func show_area_name(area: String) -> void:
+	if area == "" or area == GameData.current_area:
+		return
+	GameData.current_area = area
+	_area_name_window.show_area(tr(area))
+
+func add_pickup_note(item_id: String) -> void:
+	var title := tr(ItemSlot.ITEM_NAMES.get(item_id, item_id))
+	var icon: Texture2D
+	if ItemSlot.ITEM_ICONS.has(item_id):
+		icon = load(ItemSlot.ITEM_ICONS[item_id])
+	else:
+		icon = ItemSlot._flat_color_texture(ItemSlot.ITEM_COLORS.get(item_id, Color(0.5, 0.5, 0.5)))
+	_pickups_window.add_pickup(title, icon, 1)
 
 # Current room's explored-area overview — now the same ink-map look as the
 # big map window, fed from the same tile-kind cache (_full_map_known_kinds)
@@ -1524,7 +1589,7 @@ func _refresh_skill_tree_view(view: Control, data: Dictionary, get_level: Callab
 		var max_lvl: int = int(node["max_level"])
 		var can_spend: bool = can_spend_fn.call(id)
 		var state: int = SKILL_LEARNED if cur_lvl > 0 else (SKILL_CAN_LEARN if can_spend else SKILL_LOCKED)
-		view.set_skill(id, state, cur_lvl, max_lvl)
+		view.set_skill(id, state, cur_lvl, max_lvl, can_spend)
 
 # Fills the 6 info-panel labels + InvestButton for whichever skill is
 # selected, and moves the corner marks/big icon via the view's own select().
@@ -2137,49 +2202,24 @@ func close_all_dialogue_ui() -> void:
 	_flash_overlay.color.a = 0.0
 	hide_skip_button()
 
-# Full-screen "YOU DIED" overlay — dims the screen, shows the title and a
-# hint below it, then waits for literally any key/mouse/joypad press before
-# resolving (caught in _input(), see _death_screen_active). elana.gd's die()
-# awaits this before it actually does any of the respawn logic.
+# assets/effects_update death_screen.tscn -- full-screen "YOU DIED" overlay,
+# dims the screen, title + a random hint below it, then waits for literally
+# any key/mouse/joypad press (once DeathScreen's own fade-in finishes and
+# ready_for_key goes true) before resolving (caught in _input(), see
+# _death_screen_active). elana.gd's die() awaits this before it actually
+# does any of the respawn logic. DeathScreen's own layer (100) is already
+# above every other CanvasLayer this HUD uses (max elsewhere is 50), so
+# nothing needs to be hidden out from under it while it's open.
 func show_death_screen() -> void:
-	var canvas = CanvasLayer.new()
-	canvas.layer = 40
-	add_child(canvas)
-
-	var dim = ColorRect.new()
-	dim.color = Color(0, 0, 0, 0.75)
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	canvas.add_child(dim)
-
-	var title = Label.new()
-	title.text = "YOU DIED"
-	title.set_anchors_preset(Control.PRESET_CENTER)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 58)
-	title.add_theme_color_override("font_color", Color(0.75, 0.08, 0.08))
-	title.position = Vector2(-250, -50)
-	title.size = Vector2(500, 60)
-	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	canvas.add_child(title)
-
-	var subtitle = Label.new()
-	subtitle.text = "Press any key to return to last save point"
-	subtitle.set_anchors_preset(Control.PRESET_CENTER)
-	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	subtitle.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	subtitle.add_theme_font_size_override("font_size", 16)
-	subtitle.add_theme_color_override("font_color", Color(0.75, 0.75, 0.75))
-	subtitle.position = Vector2(-250, 25)
-	subtitle.size = Vector2(500, 30)
-	subtitle.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	canvas.add_child(subtitle)
-
+	_death_screen.open()
 	_death_screen_active = true
 	while _death_screen_active:
 		await get_tree().process_frame
-	canvas.queue_free()
+	_death_screen.close()
+
+func _setup_death_screen() -> void:
+	_death_screen = preload("res://assets/effects_update/death_screen.tscn").instantiate()
+	add_child(_death_screen)
 
 
 func _close_all_overlays():
@@ -2252,6 +2292,8 @@ func _toggle_glint_skill_tree():
 # stops it from reaching attack/anything else at all this frame.
 func _input(event):
 	if _death_screen_active:
+		if not _death_screen.ready_for_key:
+			return
 		if (event is InputEventKey and event.pressed and not event.echo) \
 				or (event is InputEventMouseButton and event.pressed) \
 				or (event is InputEventJoypadButton and event.pressed):
@@ -2303,6 +2345,22 @@ func _unhandled_input(event):
 		return
 
 	if _dialogue_active:
+		return
+	# First-ore tutorial freeze — every other key stays locked (handled by
+	# the in_cutscene return right below for everything else), but this one
+	# specific quickslot's own number must still get through, or the player
+	# could never actually press it to end the freeze.
+	if _ore_tutorial_slot_idx >= 0:
+		if event is InputEventKey and event.pressed and not event.echo:
+			var pressed_idx := -1
+			if event.keycode >= KEY_1 and event.keycode <= KEY_9:
+				pressed_idx = event.keycode - KEY_1
+			elif event.keycode == KEY_0:
+				pressed_idx = 9
+			if pressed_idx == _ore_tutorial_slot_idx:
+				use_quickslot(pressed_idx)
+				_end_ore_tutorial()
+				get_viewport().set_input_as_handled()
 		return
 	# Between dialogue lines during a cutscene (e.g. a scripted walk beat, or
 	# the gap right before a flash), _dialogue_active is briefly false — keep
@@ -2356,6 +2414,50 @@ func use_quickslot(idx: int) -> void:
 	_select_slot(idx)
 	_use_selected_item()
 
+# First-ever ore pickup (elana.gd's pick_up()) — points at whichever
+# quickslot the ore actually landed in with a pulsing blue particle border
+# and a "Press N to feed to Glint" prompt, freezing the whole game (same
+# get_tree().paused pattern as elana.gd's die()/the options menu — every
+# monster/hazard/timer stops too, not just Elana) until the player actually
+# presses the quickslot's number key (the only key _unhandled_input() still
+# accepts while _ore_tutorial_slot_idx is set) to feed it. Ending it there,
+# directly off that one keypress, rather than polling the slot's count
+# afterward, means a second ore stacking into the same slot in the same
+# instant (e.g. two homing ore pieces already in flight when the first
+# lands) can never make it wait for more presses than the one intended.
+#
+# Half-second delay before the freeze actually hits — lets the normal pickup
+# beat (the "+1 Sword Ore" note, pickup sound) read first instead of
+# everything seizing up the instant the ore touches her. Uses a real-time
+# timer (process_always, the default) since nothing's paused yet to stop it.
+func start_first_ore_tutorial(item_id: String) -> void:
+	await get_tree().create_timer(0.5).timeout
+	var slot_idx := -1
+	for i in GameData.quickslot_slots.size():
+		if GameData.quickslot_slots[i]["item"] == item_id:
+			slot_idx = i
+			break
+	# Quickslots were already full and the ore fell through to the main
+	# inventory instead (see GameData.add_item()) — no quickslot number to
+	# point at, so just skip the tutorial this one time. Also skips if the
+	# player already burned through it by hand in the half-second window
+	# before the freeze kicked in — nothing left to point the prompt at.
+	if slot_idx == -1 or GameData.quickslot_slots[slot_idx]["count"] <= 0:
+		return
+	quickslot_slot_nodes[slot_idx].add_ore_highlight()
+	_ore_tutorial_slot_idx = slot_idx
+	GameData.in_cutscene = true
+	get_tree().paused = true
+	show_prompt("Press %s to feed to Glint" % str((slot_idx + 1) % 10), "first_ore_tutorial")
+
+func _end_ore_tutorial() -> void:
+	var slot_node = quickslot_slot_nodes[_ore_tutorial_slot_idx]
+	_ore_tutorial_slot_idx = -1
+	get_tree().paused = false
+	GameData.in_cutscene = false
+	hide_prompt("first_ore_tutorial")
+	slot_node.remove_ore_highlight()
+
 func _use_selected_item() -> void:
 	var slot = GameData.quickslot_slots[selected_slot]
 	if slot["item"] == "" or slot["count"] <= 0:
@@ -2388,7 +2490,26 @@ func _use_selected_item() -> void:
 	if GameData.HERB_REGISTRY.has(item_id):
 		GameData.apply_herb(item_id)
 	elif GameData.ORE_REGISTRY.has(item_id):
+		# assets/glint — the glow/light-ball transform, for every real weapon
+		# change (not a same-weapon overcharge re-feed, nothing to show for
+		# that). The pose itself already updates on its own the instant
+		# GameData.apply_ore() changes current_weapon (elana.gd's
+		# visual_weapon reads it live) — the glow is purely a cosmetic
+		# overlay on top, so the swap callback has nothing left to do.
+		var new_weapon: String = GameData.ORE_REGISTRY[item_id]
+		var was_overcharge: bool = GameData.current_weapon == new_weapon and GameData.glint_hp > 0.0
+		var had_weapon: bool = GameData.current_weapon != "fist"
 		GameData.apply_ore(item_id)
+		if not was_overcharge:
+			var elana := get_tree().get_first_node_in_group("player")
+			if elana:
+				var glint: Node2D = elana.get_node("Glint")
+				var gt: GlintTransform = elana.get_node("GlintTransform")
+				gt.color = glint.current_glow_color()
+				if had_weapon:
+					gt.swap_weapon(elana, func(): pass)
+				else:
+					gt.to_weapon(elana, glint.global_position, func(): pass)
 	elif GameData.RESPEC_REGISTRY.has(item_id):
 		GameData.apply_respec(item_id)
 	refresh_slots()
@@ -2473,18 +2594,14 @@ func _process(delta):
 	_update_stack_label("oc", GameData.glint_overcharge_stacks)
 	_update_stack_label("cb", GameData.glint_combo_stacks)
 	_update_stack_label("ex", GameData.glint_exec_stacks)
-	# HP numbers, level, unspent SP badge
+	# HP numbers, level
 	_hp_text.text = "%d / %d" % [GameData.hp, GameData.max_hp]
 	_level_label.text = "%d" % GameData.level
-	var unspent_sp: int = GameData.sp + GameData.glint_sp
-	_sp_badge_bg.visible = unspent_sp > 0
-	_sp_badge.text = "%d SP READY" % unspent_sp
-	if unspent_sp > 0:
-		var sp_frame := "1" if int(Time.get_ticks_msec() / 400) % 2 == 0 else "2"
-		_sp_badge_bg.texture = load("res://assets/ui_windows/hud/sp_badge_%s.png" % sp_frame)
 	# Glow the S (skill tree) / G (glint skill tree) buttons when points are unspent
 	_update_button_modulate_glow(_skill_toggle_btn, GameData.sp > 0)
 	_update_button_modulate_glow(_glint_toggle_btn, GameData.glint_sp > 0)
+	_skill_toggle_sparkles.on = GameData.sp > 0
+	_glint_toggle_sparkles.on = GameData.glint_sp > 0
 	# Quickslot cooldown wipe
 	var cooldown_ratio = (item_use_cooldown / ITEM_USE_COOLDOWN) if GameData.item_use_cooldown_enabled else 0.0
 	for slot in quickslot_slot_nodes:

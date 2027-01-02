@@ -6,11 +6,23 @@ extends Area2D
 # hand-edited — every placed Ritual Node was silently sharing that same ID,
 # which is why touching one made all of them show as active.)
 var node_id: String = ""
+var _sparkles: Sparkles
 
 func _ready():
 	node_id = str(get_tree().current_scene.get_path_to(self))
 	add_to_group("ritual_node")
 	body_entered.connect(_on_body_entered)
+	# assets/effects_update README part 2 — sits `on = false` always; the
+	# persistent "lit" look is this sprite's own yellow modulate below, not a
+	# continuous glow. Only ever shows sparkles once, via burst() in
+	# _activate() — never on a node that was already active before this
+	# room loaded.
+	_sparkles = Sparkles.new()
+	_sparkles.color = Color("ffd84a")
+	_sparkles.area = Rect2(-8, -16, 16, 30)
+	_sparkles.pixel_size = 1.0
+	_sparkles.on = false
+	add_child(_sparkles)
 	if GameData.active_ritual_node == node_id:
 		$Sprite2D.modulate = Color.YELLOW
 
@@ -27,6 +39,7 @@ func _on_body_entered(body):
 # instead of the instant color-snap this used to be.
 func _activate() -> void:
 	GameData.in_cutscene = true
+	_sparkles.burst(22)
 	$Sprite2D.modulate = Color.WHITE
 	var tween := create_tween()
 	tween.tween_property($Sprite2D, "modulate", Color.YELLOW, 1.0)

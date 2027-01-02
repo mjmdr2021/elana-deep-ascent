@@ -1,0 +1,19 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://assets/ant_nest/ant_hole.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/ant_colony/sprites/sap_hole.png" id="2"]
+[ext_resource type="Texture2D" path="res://assets/ant_colony/sprites/sap_hole_inside.png" id="3"]
+[ext_resource type="PackedScene" path="res://warrior_ant.tscn" id="4"]
+
+[node name="SapHole" type="Node2D"]
+script = ExtResource("1")
+ant_scene = ExtResource("4")
+
+[node name="Sprite" type="Sprite2D" parent="."]
+texture_filter = 1
+texture = ExtResource("2")
+
+[node name="Inside" type="Sprite2D" parent="."]
+clip_children = 1
+texture_filter = 1
+texture = ExtResource("3")

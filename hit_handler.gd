@@ -87,7 +87,7 @@ func _apply_damage(hit_direction: int, damage: int) -> int:
 	if _enemy.get("infinite_hp") == true:
 		var effective_defense_inf = float(_enemy.defense) * (1.0 - GameData.armor_penetration)
 		var final_damage_inf = GameData.calc_damage(float(damage), effective_defense_inf)
-		GameData.spawn_crit_aware_damage_number(final_damage_inf, _enemy.global_position)
+		GameData.spawn_crit_aware_damage_number(final_damage_inf, _enemy.global_position, _enemy)
 		return final_damage_inf
 	# Executioner — instakill at ≤15% HP
 	if GameData.executioner_chance > 0.0:
@@ -108,7 +108,7 @@ func _apply_damage(hit_direction: int, damage: int) -> int:
 	# (DoT tick, another enemy's on_hit, etc.) — bosses that don't route
 	# through this shared component (hollowfang.gd, elemander.gd) call the
 	# same GameData helper directly for the same reason.
-	GameData.spawn_crit_aware_damage_number(final_damage, _enemy.global_position)
+	GameData.spawn_crit_aware_damage_number(final_damage, _enemy.global_position, _enemy)
 	return final_damage
 
 func _die(attacker: Node = null) -> void:
@@ -129,7 +129,13 @@ func _die(attacker: Node = null) -> void:
 	if _enemy.has_method("on_death"):
 		_enemy.on_death()
 	_flash_hit()
-	await get_tree().create_timer(0.5).timeout
+	# Duck-typed opt-in, same pattern as modify_incoming_damage()/infinite_hp
+	# above — lets an enemy with a longer death animation (ant_queen.gd's
+	# AntQueenArt.die(), ~1.57s, "the last picture stays") linger long enough
+	# to actually finish it instead of being queue_free()'d mid-animation.
+	# Every other enemy keeps the default 0.5s.
+	var linger: float = _enemy.death_linger_time() if _enemy.has_method("death_linger_time") else 0.5
+	await get_tree().create_timer(linger).timeout
 	_enemy.queue_free()
 
 func _get_element_mult(element: String) -> float:
@@ -217,17 +223,13 @@ func on_hit(hit_direction: int, damage: int = 10, is_magic: bool = false, attack
 		if GameData.weapon_knockback_x != 0.0 or GameData.weapon_knockback_y != 0.0:
 			_enemy._pending_knockback = Vector2(hit_direction * GameData.weapon_knockback_x, GameData.weapon_knockback_y)
 		_enemy.is_stunned = true
-		var stun_indicator = null
 		if GameData.weapon_has_stun:
-			stun_indicator = GameData.make_stun_indicator()
-			_enemy.add_child(stun_indicator)
+			GameData.show_stun_stars(_enemy, 0.2 + GameData.weapon_stun_duration)
 		await get_tree().create_timer(0.2).timeout
 		_set_flash_color(Color(0.4, 0.75, 1.0) if _enemy.is_frozen else _enemy.original_color)
 		if GameData.weapon_has_stun:
 			if is_instance_valid(_enemy):
 				_enemy.velocity.x = 0
 			await get_tree().create_timer(GameData.weapon_stun_duration).timeout
-			if is_instance_valid(stun_indicator):
-				stun_indicator.queue_free()
 		if is_instance_valid(_enemy):
 			_enemy.is_stunned = false

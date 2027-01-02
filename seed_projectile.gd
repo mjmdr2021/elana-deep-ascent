@@ -22,7 +22,7 @@ const GRAVITY: float = 600.0
 const HIT_RADIUS: float = 14.0
 @export var damage: int = 6
 @export var hp: int = 4
-const SWARMER_SCENE = preload("res://swarmer.tscn")
+const SWARMER_SCENE = preload("res://ant_swarmer.tscn")
 
 var velocity: Vector2 = Vector2.ZERO
 var _done: bool = false

@@ -1,0 +1,28 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://assets/elana_new/swing.gd" id="1"]
+
+[node name="Scarf" type="Node2D"]
+texture_filter = 1
+script = ExtResource("1")
+start = Vector2(-10.5, -2)
+bob = {
+"idle_normal": [0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 0, 0],
+"idle_fist": [0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 0, 0],
+"idle_sword": [0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 0, 0],
+"idle_chain_claw": [0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 0, 0],
+"idle_spear": [0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 0, 0],
+"idle_warhammer": [0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 0, 0],
+"walk": [1, 0, 0, 0, 1, 1, 0, 0, 0, 1],
+"walk_sword": [1, 0, 0, 0, 1, 1, 0, 0, 0, 1],
+"walk_chain_claw": [1, 0, 0, 0, 1, 1, 0, 0, 0, 1],
+"walk_spear": [1, 0, 0, 0, 1, 1, 0, 0, 0, 1],
+"walk_warhammer": [1, 0, 0, 0, 1, 1, 0, 0, 0, 1],
+"dash": [Vector2(3, 0), Vector2(9, 4), Vector2(6, 4), Vector2(3, 4), Vector2(3, 4), Vector2(3, 0)],
+"attack_fist": [Vector2(0, 0), Vector2(1, 0), Vector2(1, 0), Vector2(1, 0), Vector2(1, 0), Vector2(0, 0)],
+"attack_fist2": [Vector2(1, 0), Vector2(1, 0), Vector2(1, 0), Vector2(1, 0), Vector2(1, 0), Vector2(0, 0)],
+"attack_sword": [Vector2(1, 0), Vector2(1, 0), Vector2(1, 1), Vector2(1, 1), Vector2(1, 1), Vector2(1, 1), Vector2(1, 1), Vector2(0, 1)],
+"attack_chain_claw": [Vector2(0, 0), Vector2(1, 1), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 1)],
+"attack_spear": [Vector2(0, 0), Vector2(-1, 0), Vector2(3, 1), Vector2(5, 1), Vector2(5, 1), Vector2(3, 1)],
+"attack_warhammer": [Vector2(0, 0), Vector2(0, 1), Vector2(-2, 1), Vector2(-5, 1), Vector2(1, -1), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 1)]
+}

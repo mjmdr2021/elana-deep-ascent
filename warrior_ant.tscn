@@ -1,14 +1,53 @@
-[gd_scene format=3]
+[gd_scene load_steps=5 format=3]
 
 [ext_resource type="PackedScene" path="res://enemy.tscn" id="1_enemy"]
 
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_body"]
+size = Vector2(22.4, 22.4)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_hurtbox"]
+size = Vector2(33.6, 28)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_aggro"]
+size = Vector2(140, 44.8)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_attack"]
+size = Vector2(28, 22.4)
+
 [node name="WarriorAnt" instance=ExtResource("1_enemy")]
 monster_id = "warrior_ant"
-scale = Vector2(1.4, 1.4)
 max_hp = 45
 defense = 12
 speed = 40.0
 chase_speed = 65.0
 attack_damage = 16
 xp_reward = 90
-modulate = Color(0.55, 0.25, 0.15, 1)
+enemy_kind = 1
+ant_type = "warrior_ant"
+attack_hit_frame = 4
+alt_attack_anim = "stab"
+alt_attack_hit_frame = 7
+alt_attack_reach_bonus = 15.0
+walk_normal_speed = 40.0
+slash_ant_type = "warrior_ant"
+slash_trigger_frame = 3
+
+[node name="CollisionShape2D" parent="." index="0"]
+shape = SubResource("RectangleShape2D_body")
+
+[node name="CollisionShape2D" parent="Hurtbox" index="0"]
+position = Vector2(0, -2.8)
+shape = SubResource("RectangleShape2D_hurtbox")
+
+[node name="AggroZone" parent="." index="3"]
+position = Vector2(70, 0)
+
+[node name="CollisionShape2D" parent="AggroZone" index="0"]
+position = Vector2(0, -11.2)
+shape = SubResource("RectangleShape2D_aggro")
+
+[node name="CollisionShape2D" parent="AttackZone" index="0"]
+shape = SubResource("RectangleShape2D_attack")
+
+[node name="AnimatedSprite2D" parent="." index="8"]
+position = Vector2(0, 11.2)

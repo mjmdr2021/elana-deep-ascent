@@ -26,6 +26,27 @@ uniform float glow_outline_alpha : hint_range(0.0, 1.0) = 0.0;
 uniform vec4 web_wrap_color : source_color = vec4(1.0, 1.0, 1.0, 0.7);
 uniform float web_wrap_amount : hint_range(0.0, 1.0) = 0.0;
 
+// Herb recolor (assets/glint_light) — Glint's dark fur becomes line, his
+// light face becomes fill, everything between is mixed; his eyes stay dark
+// and his pink cheeks/ears/dust speck stay their own color (the teal-channel
+// check). Same uniform names as glint_color.gdshader on purpose: glint_light.gd writes
+// to whatever material is already on its target sprite, unmodified, so this
+// and that shader are interchangeable from its point of view. Needed here
+// because Glint's sprite already carries this shader for the story-glow
+// outline below — a CanvasItem only has one material slot, so both effects
+// have to live in the one shader instead of fighting over who's assigned.
+uniform vec3 line : source_color = vec3(0.263, 0.859, 0.933);
+uniform vec3 fill : source_color = vec3(0.82, 0.973, 0.988);
+uniform float amount : hint_range(0.0, 1.0) = 0.0;
+uniform float dark = 0.62;
+uniform float bright = 0.94;
+
+// Contrast boost — 1.0 is a no-op (every user of this shader except Glint
+// leaves it at the default), pushes values away from mid-gray otherwise.
+// Glint sets his own higher so his flat line/fill colors read punchier
+// instead of washed out, without an extra glow sprite on top of him.
+uniform float contrast = 1.0;
+
 void fragment() {
 	// COLOR, not a fresh texture(TEXTURE, UV) sample — Godot pre-populates
 	// COLOR with texture(TEXTURE, UV) * modulate before fragment() runs, so
@@ -38,6 +59,15 @@ void fragment() {
 	// before (all their tint colors use alpha 1.0, so the alpha-threshold
 	// outline check below behaves identically either way).
 	vec4 col = COLOR;
+
+	if (amount > 0.0) {
+		vec3 own = texture(TEXTURE, UV).rgb;
+		float l = dot(own, vec3(0.299, 0.587, 0.114));
+		vec3 new_color = l < 0.4 ? line * 0.3 : mix(line, fill, clamp((l - dark) / (bright - dark), 0.0, 1.0));
+		float teal = step(own.r + 0.04, own.b);      // cheeks, ears and the speck of dust are not teal
+		vec3 tint = mix(own, new_color, amount * teal);
+		col.rgb *= tint / max(own, vec3(0.004));
+	}
 
 	if (col.a < 0.5 && (enabled || glow_outline_alpha > 0.0)) {
 		vec2 size = TEXTURE_PIXEL_SIZE * outline_width;
@@ -67,6 +97,10 @@ void fragment() {
 		float threshold = 1.0 - web_wrap_amount;
 		float coverage = smoothstep(threshold - 0.08, threshold + 0.08, UV.y);
 		col.rgb = mix(col.rgb, web_wrap_color.rgb, coverage * web_wrap_color.a);
+	}
+
+	if (contrast != 1.0 && col.a > 0.0) {
+		col.rgb = max((col.rgb - vec3(0.5)) * contrast + vec3(0.5), vec3(0.0));
 	}
 
 	COLOR = col;

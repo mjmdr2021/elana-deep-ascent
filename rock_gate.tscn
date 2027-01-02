@@ -10,6 +10,7 @@ size = Vector2(32, 64)
 [node name="RockGate" type="StaticBody2D" unique_id=1922584716]
 script = ExtResource("1_rock")
 max_hp = 60
+shatter_style = "rock"
 
 [node name="ColorRect" type="ColorRect" parent="." unique_id=704958891]
 visible = false

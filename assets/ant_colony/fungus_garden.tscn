@@ -1,0 +1,30 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://assets/ant_colony/colony_breakable.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/ant_colony/sprites/fungus_garden_burst.png" id="2"]
+
+[sub_resource type="RectangleShape2D" id="s"]
+size = Vector2(44, 22)
+
+[node name="FungusGarden" type="Area2D"]
+script = ExtResource("1")
+front_z = 5
+
+[node name="Sprite" type="Sprite2D" parent="."]
+texture_filter = 1
+texture = ExtResource("2")
+offset = Vector2(0, -44)
+hframes = 7
+vframes = 6
+
+[node name="Shape" type="CollisionShape2D" parent="."]
+position = Vector2(0, -11)
+shape = SubResource("s")
+
+[node name="Hurtbox" type="Area2D" parent="."]
+collision_layer = 4
+collision_mask = 8
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Hurtbox"]
+position = Vector2(0, -11)
+shape = SubResource("s")

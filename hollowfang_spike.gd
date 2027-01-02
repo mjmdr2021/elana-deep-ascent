@@ -34,13 +34,18 @@ var _hit_player: bool = false
 # spawning body from terrain collision, see there for the full rationale.
 var source: Node = null
 
+@onready var _art: HollowfangSpikeArt = $HollowfangSpikeArt
+
 func _ready() -> void:
 	add_to_group("enemy_projectiles")
 	add_to_group("hazards")  # Ant Queen's death reward halves damage from this group
 	collision_layer = 0
 	collision_mask = 1  # terrain
 	body_entered.connect(_on_body_entered)
-	rotation = aim_direction.angle()
+	# Only the art's own child sprite turns to face aim_direction (quarter-
+	# turn snapped, per hollowfang_spike_art.gd) — this node's own rotation
+	# stays untouched, per that script's own "do not rotate that one" note.
+	_art.fly(aim_direction.angle())
 
 func _physics_process(delta: float) -> void:
 	if _done:
@@ -82,6 +87,7 @@ func _land() -> void:
 	if _done:
 		return
 	_done = true
+	_art.stick()
 	await get_tree().create_timer(TERRAIN_LINGER).timeout
 	if is_instance_valid(self):
 		queue_free()

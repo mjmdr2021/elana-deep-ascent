@@ -29,7 +29,7 @@ const CAMERA_PAN_HOLD: float = 2.0
 # directly if it needs further adjustment.
 const BOSS2_PAN_TARGET_OFFSET: Vector2 = Vector2(0, -150)
 # BossCameraLock()'s fallback hold when the boss doesn't implement
-# start_drop_push_sequence() (2026-08-22, user request: "during this scene,
+# start_hole_entrance_sequence() (2026-08-22, user request: "during this scene,
 # dont let elemander attack. lock any attack or interaction from elemander
 # at the moment") -- without a real sequence to await, GameData.in_cutscene
 # was only true for a single synchronous frame (set then immediately
@@ -43,7 +43,7 @@ const BOSS2_PAN_TARGET_OFFSET: Vector2 = Vector2(0, -150)
 # kept here for whichever future boss without a real entrance sequence
 # calls BossCameraLock() directly instead. Currently the ONLY caller that
 # ever actually reaches this fallback is ZOOM_X1 (Wyrmbat/Graniteus,
-# neither implements start_drop_push_sequence) -- bumped to 3.0s for that
+# neither implements start_hole_entrance_sequence) -- bumped to 3.0s for that
 # specifically (2026-08-24, user: "mke the reveal hold for zoomx1 be 3
 # seconds"). If a future boss without a drop/push sequence also routes
 # through here, it'll inherit this same 3.0s -- revisit then if that's
@@ -57,10 +57,13 @@ const SHAKE_KNOCKUP_FORWARD: float = 220.0
 const SHAKE_KNOCKUP_UP: float = -320.0
 const SHAKE_KNOCKUP_DURATION: float = 0.4
 const SHAKE_TRAUMA: float = 0.8
-const ROAR_TRAUMA: float = 0.7
 # Ceiling on how long Boss1NormalEntrance() will wait for Elana to land
 # after the knockup before giving up and continuing anyway.
 const LANDING_WAIT_TIMEOUT: float = 3.0
+# assets/hollowfang_update/README.md Step 5 — "the roar starts 1.35s after
+# [wake()]". If the pan or hold ever gets different times, only this moment
+# should change.
+const ENTRANCE_WAKE_DELAY: float = 1.15
 
 # Hardcoded, not looked up per-cutscene — both Boss1NormalEntrance() and
 # BossCameraLock() seal the entrance gate at this exact same world spot
@@ -81,6 +84,13 @@ var _normal_entrance_running: bool = false
 func _ready() -> void:
 	body_entered.connect(_on_body_entered)
 
+# CAMERA_PAN and BOSS1_DROP_ENTRANCE are both exclusively Hollowfang's own
+# two entrance beats (confirmed: exactly one marker of each type exists, in
+# his room) — hardcoding his name here matches hollowfang.gd's own
+# is_removed() check, the same persisted flag his death actually sets.
+func _boss1_already_dead() -> bool:
+	return GameData.is_removed(get_tree().current_scene.scene_file_path, "Hollowfang")
+
 func _on_body_entered(body: Node) -> void:
 	if not body.is_in_group("player"):
 		return
@@ -91,6 +101,14 @@ func _on_body_entered(body: Node) -> void:
 			GameData.glint_scout_tutorial_done = true
 			_start_scout_tutorial_cutscene(body)
 		CutsceneType.CAMERA_PAN:
+			# Stale for good once Hollowfang has actually turned to dust
+			# (assets/hollowfang_turns_to_golden_dust.md) — camera_pan_intro_done
+			# is a session-local flag, not a save flag, so on a fresh load/
+			# reload after he's long dead it's false again and wouldn't
+			# otherwise stop this from replaying the whole intro on a dead
+			# arena. Checked first, ahead of the session-local logic below.
+			if _boss1_already_dead():
+				return
 			# Normally a true one-time flag — but if the boss is still alive
 			# (walked out of the zone and back in mid-fight, or died and a
 			# fresh one respawned into the same spot later), re-triggering
@@ -106,11 +124,15 @@ func _on_body_entered(body: Node) -> void:
 			GameData.camera_pan_intro_done = true
 			Boss1NormalEntrance(body)
 		CutsceneType.BOSS1_DROP_ENTRANCE:
-			# Always re-triggers — no one-time flag. Safe against firing
-			# mid-sequence: GameData.in_cutscene freezes her for the entire
+			# Stale for good once Hollowfang has actually turned to dust —
+			# same reasoning as CAMERA_PAN above. Otherwise always re-
+			# triggers (no one-time flag): safe against firing mid-sequence
+			# since GameData.in_cutscene freezes her for the entire
 			# BossCameraLock() run (including the whole Drop Push sequence),
 			# so she physically can't re-enter this trigger zone until a
 			# previous run has completely finished.
+			if _boss1_already_dead():
+				return
 			BossCameraLock(body)
 		CutsceneType.AIR_DASH_TUTORIAL:
 			if GameData.air_dash_tutorial_done:
@@ -232,6 +254,13 @@ func Boss1NormalEntrance(elana: Node) -> void:
 	GameData.camera_pan_active = true
 
 	var boss = get_tree().get_first_node_in_group("bosses")
+	# assets/hollowfang_update/README.md Step 5 — the roar's own timing is
+	# now driven entirely by HollowfangEntranceArt's internal state machine
+	# (wake()'s alone-path), not a fixed tween offset, so the camera shake
+	# connects to its roar_started signal instead of firing from a
+	# tween_callback at a hardcoded moment.
+	if boss and boss.has_method("connect_entrance_roar"):
+		boss.connect_entrance_roar(elana)
 
 	# Targets elana.camera_offset_base, not Camera.offset directly — that's
 	# the "base" the screen-shake system adds its own offset on top of each
@@ -239,10 +268,11 @@ func Boss1NormalEntrance(elana: Node) -> void:
 	var tween = create_tween()
 	tween.tween_property(elana, "camera_offset_base", CAMERA_PAN_OFFSET, CAMERA_PAN_DURATION) \
 		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	# "The snake roars" — fires right as the hold begins (camera's already
-	# settled on whatever the pan-left revealed), a camera shake plus the
-	# boss's own head-shake riding together.
-	tween.tween_callback(_trigger_boss_roar.bind(elana, boss))
+	# "He wakes" — fires mid-pan, not at the hold like the old fixed roar
+	# callback did. Runs in parallel with the pan tween above (which keeps
+	# going until CAMERA_PAN_DURATION) via .parallel(), not sequentially
+	# after it.
+	tween.parallel().tween_callback(_wake_boss.bind(boss)).set_delay(ENTRANCE_WAKE_DELAY)
 	tween.tween_interval(CAMERA_PAN_HOLD)
 	tween.tween_property(elana, "camera_offset_base", Vector2.ZERO, CAMERA_PAN_DURATION) \
 		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
@@ -282,6 +312,14 @@ func Boss1NormalEntrance(elana: Node) -> void:
 	# `boss` needs to still be valid.
 	if boss and is_instance_valid(boss) and boss.has_method("drop_entrance_gate"):
 		boss.drop_entrance_gate(ENTRANCE_GATE_POS)
+
+	# Some bosses sleep at a position chosen for their entrance art (e.g.
+	# Hollowfang's sleeping picture lines up under the shaft above) and need
+	# to move to their real fight spot once they're fully awake — before the
+	# reveal below reads get_camera_bounds(), or it'd lock onto the wrong
+	# spot. No-op for any boss without this concept.
+	if boss and is_instance_valid(boss) and boss.has_method("finish_entrance_reposition"):
+		boss.finish_entrance_reposition()
 
 	# Camera lock/zoom/HP bar reveal — this entrance never used to trigger
 	# it at all (only the hole/drop entrance's BossCameraLock() did), which
@@ -358,10 +396,10 @@ func BossCameraLock(elana: Node, zoom_level: Vector2 = Vector2(3.5, 3.5)) -> voi
 		# need to land at the exact same spot.
 		if boss.has_method("drop_entrance_gate"):
 			boss.drop_entrance_gate(ENTRANCE_GATE_POS)
-		if boss.has_method("start_drop_push_sequence"):
-			await boss.start_drop_push_sequence(elana)
-			# Camera lock/zoom/HP bar reveal — deliberately AFTER Drop Push,
-			# not before or during it.
+		if boss.has_method("start_hole_entrance_sequence"):
+			await boss.start_hole_entrance_sequence(elana)
+			# Camera lock/zoom/HP bar reveal — deliberately AFTER the hole
+			# entrance, not before or during it.
 			_reveal_boss_camera_lock(boss, zoom_level)
 		else:
 			# No real entrance sequence to await -- reveal immediately
@@ -398,8 +436,6 @@ func _shake_elana_into_arena(elana: Node) -> void:
 	if elana.has_method("add_camera_trauma"):
 		elana.add_camera_trauma(SHAKE_TRAUMA)
 
-func _trigger_boss_roar(elana: Node, boss: Node) -> void:
-	if elana.has_method("add_camera_trauma"):
-		elana.add_camera_trauma(ROAR_TRAUMA)
-	if boss and boss.has_method("play_roar_shake"):
-		boss.play_roar_shake()
+func _wake_boss(boss: Node) -> void:
+	if boss and is_instance_valid(boss) and boss.has_method("wake_entrance"):
+		boss.wake_entrance()

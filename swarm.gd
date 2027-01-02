@@ -2,7 +2,7 @@ extends Node2D
 
 # Drop one of these in the map instead of placing individual Swarmers by
 # hand — spawns a cluster of them scattered around this node's position.
-const SWARMER_SCENE = preload("res://swarmer.tscn")
+const SWARMER_SCENE = preload("res://ant_swarmer.tscn")
 
 @export var swarm_count: int = 5
 @export var spawn_radius: float = 40.0

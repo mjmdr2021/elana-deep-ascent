@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" uid="uid://dsvihk7yfe504" path="res://assets/glow_decor_bone_floor_hollowfang_death/glow_decor/glow_decor.gd" id="1_decor"]
+
+[node name="GlowDecor" type="Node2D"]
+script = ExtResource("1_decor")

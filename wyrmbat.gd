@@ -608,7 +608,13 @@ func _do_shriek_wave() -> void:
 	await get_tree().create_timer(shriek_wave_windup).timeout
 	if not is_instance_valid(self) or not is_inside_tree():
 		return
-	GameData.force_unequip_weapon()
+	# assets/glint — only something to show if she actually had a weapon to
+	# lose; force_unequip_weapon() itself is a harmless no-op otherwise.
+	if GameData.current_weapon != "fist" and target and target.has_method("_play_weapon_depleted_glint"):
+		GameData.force_unequip_weapon()
+		target._play_weapon_depleted_glint()
+	else:
+		GameData.force_unequip_weapon()
 	_deal_shriek_wave_damage()
 	_is_attacking = false
 	# Not awaited -- runs detached so the 5s echo sequence is purely
@@ -716,7 +722,7 @@ func _heal_with_overheal_shield(pct: float) -> void:
 
 func _update_hp_bar() -> void:
 	_hp_fill.size.x = clamp(hp / float(max_hp), 0.0, 1.0) * _hp_bg.size.x
-	_hp_bar.visible = GameData.show_hp_bars and hp < max_hp
+	_hp_bar.visible = false  # retired in favor of the top-of-screen boss bar
 
 # Shows King's Slumber's overheal shield (2026-08-24, user: "show shield on
 # bat's over regen") -- same gold shield-bar color language HUD.gd already
@@ -752,7 +758,7 @@ func apply_boss_damage(damage: int) -> void:
 		hp -= remaining
 		# Real HP damage (not fully shield-absorbed) disrupts Slumber.
 		_interrupt_kings_slumber()
-	GameData.spawn_crit_aware_damage_number(damage, global_position)
+	GameData.spawn_crit_aware_damage_number(damage, global_position, self)
 	_flash_hit()
 	if hp <= 0:
 		_die()
@@ -810,4 +816,13 @@ func _die() -> void:
 		_end_blackout_canopy()
 	GameData.mark_removed(get_tree().current_scene.scene_file_path, name)
 	GameData.gain_xp(xp_reward)
+	_end_twins_fight_if_both_dead()
 	queue_free()
+
+# Mirror of graniteus.gd's own check -- see its comment. Whichever twin dies
+# second is the one that actually clears boss_zoom_active.
+func _end_twins_fight_if_both_dead() -> void:
+	for b in get_tree().get_nodes_in_group("bosses"):
+		if b.name == "Graniteus" and is_instance_valid(b) and b.hp > 0:
+			return
+	GameData.reset_boss_camera()

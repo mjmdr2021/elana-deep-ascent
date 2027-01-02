@@ -974,6 +974,9 @@ func _update_facing() -> void:
 	_body_shape.scale.x = direction
 
 func _update_hp_bar() -> void:
+	# Retired in favor of the top-of-screen boss bar (assets/ui_windows/top) --
+	# still updating the fill size above costs nothing since it's invisible.
+	$HPBar.visible = false
 	_hp_fill.size.x = clamp(hp / float(max_hp), 0.0, 1.0) * _hp_bg.size.x
 
 # ── UP state ──────────────────────────────────────────────────────────────
@@ -1500,7 +1503,7 @@ func apply_boss_damage(damage: int) -> void:
 	if hp <= 0:
 		return
 	hp -= damage
-	GameData.spawn_crit_aware_damage_number(damage, global_position)
+	GameData.spawn_crit_aware_damage_number(damage, global_position, self)
 	_flash_hit()
 	if hp <= 0:
 		_die()

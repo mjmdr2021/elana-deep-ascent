@@ -1,6 +1,7 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://hollowfang_spit.gd" id="1_spit"]
+[ext_resource type="Script" path="res://assets/hollowfang/hollowfang_egg_art.gd" id="2_egg"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_spit"]
 size = Vector2(14, 14)
@@ -12,6 +13,7 @@ size = Vector2(14, 14)
 script = ExtResource("1_spit")
 
 [node name="ColorRect" type="ColorRect" parent="."]
+visible = false
 anchors_preset = 8
 anchor_left = 0.5
 anchor_top = 0.5
@@ -24,6 +26,9 @@ offset_bottom = 7.0
 grow_horizontal = 2
 grow_vertical = 2
 color = Color(0.3, 0.55, 0.15, 1)
+
+[node name="HollowfangEggArt" type="Node2D" parent="."]
+script = ExtResource("2_egg")
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="."]
 shape = SubResource("RectangleShape2D_spit")

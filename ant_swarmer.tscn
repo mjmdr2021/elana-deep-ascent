@@ -1,0 +1,50 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="PackedScene" path="res://enemy.tscn" id="1_enemy"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_body"]
+size = Vector2(9.6, 9.6)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_hurtbox"]
+size = Vector2(14.4, 12)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_aggro"]
+size = Vector2(60, 19.2)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_attack"]
+size = Vector2(12, 9.6)
+
+[node name="AntSwarmer" instance=ExtResource("1_enemy")]
+monster_id = "swarmer"
+max_hp = 2
+defense = 0
+speed = 45.0
+chase_speed = 70.0
+attack_damage = 3
+xp_reward = 53
+elec_resist = 2.0
+frost_resist = 0.25
+fire_resist = 0.25
+ant_type = "swarmer"
+attack_hit_frame = 2
+walk_normal_speed = 45.0
+
+[node name="CollisionShape2D" parent="." index="0"]
+shape = SubResource("RectangleShape2D_body")
+
+[node name="CollisionShape2D" parent="Hurtbox" index="0"]
+position = Vector2(0, -1.2)
+shape = SubResource("RectangleShape2D_hurtbox")
+
+[node name="AggroZone" parent="." index="3"]
+position = Vector2(30, 0)
+
+[node name="CollisionShape2D" parent="AggroZone" index="0"]
+position = Vector2(0, -4.8)
+shape = SubResource("RectangleShape2D_aggro")
+
+[node name="CollisionShape2D" parent="AttackZone" index="0"]
+shape = SubResource("RectangleShape2D_attack")
+
+[node name="AnimatedSprite2D" parent="." index="8"]
+position = Vector2(0, 4.8)

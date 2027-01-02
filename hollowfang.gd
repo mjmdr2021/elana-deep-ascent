@@ -93,7 +93,6 @@ signal boss_died
 @export var tail_telegraph_time: float = 0.6
 @export var tail_active_time: float = 0.4
 @export var tail_warn_duration: float = 2.0
-@export var tail_warn_flash_count: int = 3
 @export var charge_windup_time: float = 0.55
 @export var charge_active_time: float = 0.25
 @export var spike_damage: int = 12
@@ -115,35 +114,26 @@ signal boss_died
 # 0.5s.
 @export var spiky_dot_damage: int = 10
 @export var spiky_dot_tick_interval: float = 1.0
-# Drop Push — a named attack, also gated on SpikyZone2 — separate from the
-# DoT tick above, on its own cooldown, so standing in Spike Zone 2 doesn't
-# just chip HP away forever. The entire root body (not just Head/Tail)
-# recoils significantly leftward (windup), HOLDS there for a beat —
-# deliberately long enough that Elana has time to actually land/drop into
-# the arena before anything pushes her — then thrusts straight back to her
-# actual resting spot (the same one full_map.tscn places her at — no
-# overshoot past it, that read as excessive). See _start_drop_push().
-# Direction Elana actually gets knocked is computed from her position
-# relative to the boss at the moment of the thrust (same away-from-center
-# idea as SpikyZone's own knockback above), not a fixed axis, so it still
-# reads as "pushed toward the arena" regardless of which side she's on. The
-# body's own solid collision is disabled during the recoil (visual-only —
-# can't drag her backward) and enabled for the thrust back home, so the
-# physical shove and the explicit knockback below both actually connect at
-# the same moment — see _set_body_collision_enabled().
-@export var drop_push_pullback_dist: float = 220.0
-@export var drop_push_pullback_time: float = 0.5
-@export var drop_push_pullback_hold_time: float = 0.6
-@export var drop_push_lunge_time: float = 0.15
-@export var drop_push_knockback_dist: float = 220.0
-@export var drop_push_damage: int = 20
-# Warmup before the push itself even starts — see start_drop_push_sequence().
-# Time from the cutscene calling it to the actual _start_drop_push() call is
-# drop_push_trigger_delay; drop_push_shake_delay/duration are timed to end
-# right as that fires at default values (2 + 3 = 5).
-@export var drop_push_trigger_delay: float = 5.0
-@export var drop_push_shake_delay: float = 2.0
-@export var drop_push_shake_duration: float = 3.0
+# Hole entrance (assets/hollowfang_update/README.md Step 6) — replaces the
+# old Drop Push entirely, no more 220px body recoil/thrust. Elana stands on
+# his head (feet locked to HollowfangEntranceArt.seat() every frame, no
+# gravity) until he lifts/roars and pushes her off — same unavoidable
+# damage/knockback distance/knockback time the old Drop Push used, just
+# toward a fixed "the side he looks to" direction instead of one computed
+# off her stance (he never turns, so push_dir doesn't need to be dynamic).
+# See start_hole_entrance_sequence().
+@export var hole_entrance_damage: int = 20
+@export var hole_entrance_knockback_dist: float = 220.0
+@export var hole_entrance_knockback_time: float = 0.15
+# Where he actually fights — full_map.tscn's authored position instead
+# sits further left, so his sleeping pose (HollowfangEntranceArt, a
+# different picture than his combat rest pose) lines up under the real
+# vertical shaft above. The whole arena (platforms, spike decoration,
+# Cave Disruptor's rock drops...) was tuned around this fight spot, so
+# once the entrance pushes Elana off, he moves back here — see the end
+# of start_hole_entrance_sequence().
+@export var arena_position: Vector2 = Vector2(-600, -80)
+const HOLE_PUSH_DIR: Vector2 = Vector2(1.0, -0.3)
 @export var cave_disruptor_slam_count: int = 12
 @export var cave_disruptor_rise_time: float = 0.4
 @export var cave_disruptor_strike_time: float = 0.55
@@ -221,8 +211,6 @@ var _spit_volley_pending: Array = []
 # wherever the Head node is placed in the editor. The windup/lunge below
 # animate the Head relative to this, then ease back to it afterward.
 var _head_home_pos: Vector2 = Vector2.ZERO
-# Fixed down-right diagonal, 150px — not aimed at the player.
-var _bite_lunge_offset: Vector2 = Vector2(1, 1).normalized() * 150.0
 # Same shape as _elana_in_bite_trigger, but for TailSlamTriggerZone → Tail Slam.
 var _elana_in_tail_trigger: bool = false
 # Tail's resting position/rotation, captured at _ready() (follows wherever
@@ -263,11 +251,14 @@ var _charge_pullback_origin: Vector2 = Vector2.ZERO
 # instant it begins (should equal the last bite's landing spot, since
 # CHARGE_HOLD freezes the head there beforehand).
 var _charge_return_start_pos: Vector2 = Vector2.ZERO
-# Same idea as _charge_return_start_pos, but for plain Bite's BITE_RETURN.
-var _bite_return_start_pos: Vector2 = Vector2.ZERO
 # Same shape as _elana_in_bite_trigger, but for EjectSpikesTriggerZone →
 # Eject Spikes.
 var _elana_in_eject_trigger: bool = false
+# Computed once when EJECT_HOLD starts (_compute_eject_goals()) and reused
+# by both art.eject.show_spikes() (so the spikes visibly aim there during
+# the hold) and _fire_eject_spikes() (so the real projectiles fly exactly
+# where they were shown aiming, not a second independent random roll).
+var _eject_goals: Array = []
 # No dedicated trigger zone for Cave Disruptor — it's a periodic random
 # proc instead (see _pick_attack()), not something to isolate-and-test by
 # walking into a box like the other 5.
@@ -281,29 +272,27 @@ var _cave_rock_timer: float = 0.0
 var _spiky_dot_timer: float = 0.0
 var _cave_rocks_spawned: int = 0
 # Root body's resting local position, captured at _ready() same as
-# _head_home_pos/_tail_home_pos — _start_drop_push() animates from/back to
-# this rather than a hardcoded offset, so it still works if the boss is ever
-# repositioned in the editor.
+# _head_home_pos/_tail_home_pos — _anchor_body_position() re-asserts this
+# every frame rather than a hardcoded offset, so it still works if the boss
+# is ever repositioned in the editor.
 var _body_home_pos: Vector2 = Vector2.ZERO
-# Every convex piece _build_convex_body_collision() generates, so Drop Push
-# can toggle the whole solid body's collision on/off as one unit — see
-# _set_body_collision_enabled().
+# Every convex piece _build_convex_body_collision() generates, so the hole
+# entrance can toggle the whole solid body's collision off (while Elana
+# stands on his head) and back on — see _set_body_collision_enabled().
 var _body_collision_pieces: Array[CollisionPolygon2D] = []
-# Reentrancy guard for _start_drop_push() — same idea as _roaring.
-var _drop_pushing: bool = false
-# True during the warmup (start_drop_push_sequence()) leading up to the
-# actual push — kept separate from _drop_pushing (which only covers the
-# push motion itself) so nothing else can start mid-warmup either.
-var _drop_push_pending: bool = false
-# Safety net, not the primary mechanism — the Tween chain in
-# _start_drop_push() is expected to always finish and clear _drop_pushing
-# itself. Ticked down independently in _physics_process() while _drop_pushing
-# is true; if it ever reaches 0 (tween somehow never completed — e.g. killed
-# by something external, or an idle/physics-frame stall), forces the body
-# back home and clears the stuck state instead of leaving Hollowfang parked
-# off at the recoil position indefinitely.
-var _drop_push_watchdog_timer: float = 0.0
-const DROP_PUSH_WATCHDOG_TIMEOUT: float = 3.0
+# True once _die() has run (this load) or _ready() found him already marked
+# dead (a prior load) — see assets/glow_decor_bone_floor_hollowfang_death/
+# README.md part 3. Guards _physics_process() so the state machine (attacks,
+# telegraphs, AI) never runs again once he's dead; his body stays in the
+# scene with no collision instead of being queue_free()'d.
+var _dead: bool = false
+# Reentrancy guard for start_hole_entrance_sequence().
+var _hole_entrance_running: bool = false
+# Set by _on_hole_entrance_pushed()/_on_hole_entrance_finished() — see the
+# comment in start_hole_entrance_sequence() on why these are real fields
+# updated by real methods, not locals mutated from a connected lambda.
+var _hole_pushed: bool = false
+var _hole_seq_finished: bool = false
 # The entrance rock_gate this boss has spawned, if any — see
 # drop_entrance_gate(). A live-node reference, not a boolean, specifically
 # so a broken/freed gate is correctly detected as "gone" and a replacement
@@ -312,9 +301,13 @@ var _entrance_gate: Node = null
 # True while play_roar_shake()'s jitter coroutine has exclusive control of
 # _head.position — see the guard at the top of _update_head_bite_visual().
 var _roaring: bool = false
-# Same "★★★" floating label charger.gd uses for its own stun, shown while
-# BITE_STUNNED is active.
-var _bite_stun_indicator: Label = null
+# assets/hollowfang/README.md Step 4 (hollowfang_update) — true until one of
+# the two entrance cutscenes wakes him. No attacks, no damage either
+# direction, while this holds. Starts false (not asleep) if she's coming
+# back mid-fight (camera_pan_intro_done already true from an earlier visit),
+# so a room reload/re-entry doesn't put an already-fighting boss back to
+# sleep.
+var _asleep: bool = not GameData.camera_pan_intro_done
 # Public (not _-prefixed like its siblings) — elana.gd's Bulwark reflect
 # code (`attacker.on_hit(-attacker.direction, ...)`) assumes every member
 # of the "enemies" group has this, since every base_enemy.gd-derived enemy
@@ -337,6 +330,15 @@ var _flash_material: ShaderMaterial
 @onready var _tail: Node2D = $Tail
 @onready var _hp_bg: ColorRect = $HPBar/Background
 @onready var _hp_fill: ColorRect = $HPBar/Fill
+# assets/hollowfang -- real art, one node holding every attack's picture and
+# the hitbox math to go with it (head_place()/head_angle()). Replaces the
+# placeholder AnimatedSprite2D/HeadVisual ColorRect (hidden, not removed --
+# their Hurtbox/CollisionPolygon2D and CollisionAnimationPlayer keyframes
+# stay the real hitbox/hurtbox source, this only changes what's drawn).
+@onready var _art: HollowfangArt = $HollowfangArt
+# assets/glow_decor_bone_floor_hollowfang_death/README.md part 4 — replaces
+# TailSlamTriggerZone/WarnFlash's plain see-through rectangle.
+@onready var _danger_zone: DangerZone = $DangerZone
 
 func _ready() -> void:
 	# Same self-destruct-on-reload check vine_gate.gd/rock_gate.gd run in
@@ -348,6 +350,9 @@ func _ready() -> void:
 	# gate's dynamically-instantiated RockGate) — this is a single
 	# hand-placed instance in the scene, not spawned at runtime.
 	if GameData.is_removed(get_tree().current_scene.scene_file_path, name):
+		# He died on a previous visit and fully turned to dust (assets/
+		# hollowfang_turns_to_golden_dust.md) — nothing of him is left, so
+		# the room is just empty.
 		queue_free()
 		return
 	hp = max_hp
@@ -369,6 +374,33 @@ func _ready() -> void:
 	_tail_home_pos = _tail.position
 	_tail_home_rotation = _tail.rotation
 	_body_home_pos = position
+	# assets/hollowfang/README.md Step 1 — real art replaces the placeholder
+	# shapes but keeps their collision: hide the body AnimatedSprite2D and
+	# the Head's ColorRect, leave Hurtbox/HeadCollision/CollisionAnimationPlayer
+	# untouched so the existing hitbox keyframing still drives the fight.
+	_body_sprite.visible = false
+	$Head/HeadVisual.visible = false
+	_art.player = _get_target()
+	# Tune the art's own exported timing knobs to fit the existing state
+	# timers above (the game's timings stay the source of truth — see
+	# assets/hollowfang/README.md — only the art's pacing moves to match).
+	# roar_time only covers the repeating roar-loop frames (4-8) — the sheet's
+	# own fixed windup before that (frames 0-3) always takes 0.35s on its own
+	# first, so roar_time is bite_telegraph_time minus that, not the full
+	# 0.8s, or the roar would run ~1.15s instead of matching the telegraph.
+	_art.slam.roar_time = bite_telegraph_time - 0.35
+	# BITE(0.35) + BITE_HOLD(1.0) + BITE_RETURN(1.5) = 2.85s left after the
+	# telegraph; down_time (1.98) is what's left once the swing-to-hit (0.34)
+	# and get-up (0.53) portions of the sheet's own fixed frame times are spent.
+	_art.slam.down_time = 1.98
+	_art.thrust.charge_time = charge_windup_time          # 0.55s, matches exactly
+	# One full thrusts() play (fixed frame times + charge_time) is ~2.97s at
+	# speed 1 — stretched to match the real combo's 3x(0.55+0.25+0.3) + 1.5
+	# return = 4.8s.
+	_art.thrust.speed = 0.62
+	# tail_slams(12) is ~6.56s at speed 1 against Cave Disruptor's own
+	# telegraph(0.4) + 12x(rise 0.4 + strike 0.55) = 11.8s loop.
+	_art.tail_slam.speed = 0.56
 	$BiteTriggerZone.body_entered.connect(_on_bite_trigger_zone_body_entered)
 	$BiteTriggerZone.body_exited.connect(_on_bite_trigger_zone_body_exited)
 	$Head/BiteZone.body_entered.connect(_on_bite_zone_body_entered)
@@ -377,6 +409,7 @@ func _ready() -> void:
 	$TailSlamTriggerZone.body_entered.connect(_on_tail_trigger_zone_body_entered)
 	$TailSlamTriggerZone.body_exited.connect(_on_tail_trigger_zone_body_exited)
 	$Tail/TailHitZone.body_entered.connect(_on_tail_hit_zone_body_entered)
+	_art.far_tail.hit_ground.connect(_danger_zone.stop)
 	$ChargeBiteTriggerZone.body_entered.connect(_on_charge_trigger_zone_body_entered)
 	$ChargeBiteTriggerZone.body_exited.connect(_on_charge_trigger_zone_body_exited)
 	$EjectSpikesTriggerZone.body_entered.connect(_on_eject_trigger_zone_body_entered)
@@ -393,6 +426,18 @@ func _ready() -> void:
 	# before anything else had a chance to settle.
 	add_collision_exception_with($Head/HeadCollision)
 	$Head/HeadCollision.add_collision_exception_with(self)
+	if _asleep:
+		_art.sleep()
+	_art.entrance.finished.connect(_on_entrance_finished)
+
+# assets/hollowfang/README.md Step 4 (hollowfang_update) — fires once after
+# either entrance sequence (wake()-only or landed()-with-push/push_only())
+# finishes playing out, regardless of which one ran. The art's own
+# finished signal is also connected to rest() (hollowfang_art.gd's _ready),
+# so this just rides alongside that to flip the one flag the art itself
+# doesn't know about.
+func _on_entrance_finished() -> void:
+	_asleep = false
 
 func _on_bite_trigger_zone_body_entered(body: Node) -> void:
 	if body.is_in_group("player"):
@@ -464,7 +509,7 @@ func _on_tail_hit_zone_body_entered(body: Node) -> void:
 const SPIKY_KNOCKBACK_DURATION: float = 0.15
 
 func _on_spiky_zone_body_entered(body: Node) -> void:
-	if not body.is_in_group("player"):
+	if not body.is_in_group("player") or _asleep:
 		return
 	# $SpikyZone, NOT self — take_damage()'s Bulwark reflect only excludes
 	# attackers that aren't in the "enemies" group (the existing comment
@@ -484,6 +529,8 @@ func _on_spiky_zone_body_entered(body: Node) -> void:
 # body_entered/exited — ticks damage on a fixed interval for as long as
 # Elana is still overlapping, instead of only once per fresh entry.
 func _tick_spiky_dot(delta: float) -> void:
+	if _asleep:
+		return
 	# get_overlapping_bodies() errors outright (not just an empty result) if
 	# monitoring is off — guard against that instead of only relying on
 	# visible, since hiding the node in the editor doesn't touch monitoring.
@@ -503,122 +550,88 @@ func _tick_spiky_dot(delta: float) -> void:
 			_spiky_dot_timer = spiky_dot_tick_interval
 			break
 
-# Public — called once by dialog_marker.gd's Boss 1 Drop Entrance cutscene
-# (BOSS1_DROP_ENTRANCE), not self-triggered by SpikyZone2 contact anymore.
-# Awaitable: the caller awaits this so it can hold GameData.in_cutscene
-# until the whole delay/shake/push sequence actually finishes. Builds up
-# instead of pushing immediately: a beat, then a violent screen shake timed
-# to run right up to the moment the real push begins (drop_push_shake_delay
-# + _duration == drop_push_trigger_delay at default values — 2s in, 3s of
-# shake, push at 5s).
-func start_drop_push_sequence(body: Node) -> void:
-	_drop_push_pending = true
-	await get_tree().create_timer(drop_push_shake_delay).timeout
-	if not _is_drop_push_sequence_still_valid(body):
-		_drop_push_pending = false
-		return
-	_play_violent_shake(body, drop_push_shake_duration)
-	await get_tree().create_timer(drop_push_trigger_delay - drop_push_shake_delay).timeout
-	_drop_push_pending = false
-	if not _is_drop_push_sequence_still_valid(body):
-		return
-	await _start_drop_push(body)
-
-# Elana's frozen (GameData.in_cutscene) for the whole sequence now that it's
-# cutscene-driven, so leaving-the-zone is no longer a real cancellation path
-# — this just guards against the boss dying or another attack somehow
-# starting mid-sequence.
-func _is_drop_push_sequence_still_valid(body: Node) -> bool:
-	if not is_instance_valid(self) or not is_instance_valid(body) or hp <= 0:
-		return false
-	return state == State.IDLE
-
-# Repeatedly re-tops-up camera trauma to max every 0.1s for duration, rather
-# than one add_camera_trauma() call — a single call decays to near-zero in
-# under half a second (SHAKE_DECAY, elana.gd's own shake system), nowhere
-# near enough to read as "violent" for multiple seconds straight.
-func _play_violent_shake(body: Node, duration: float) -> void:
-	var elapsed: float = 0.0
-	while elapsed < duration:
-		if not is_instance_valid(body) or not body.has_method("add_camera_trauma"):
-			return
-		body.add_camera_trauma(1.0)
-		await get_tree().create_timer(0.1).timeout
-		elapsed += 0.1
-
-# See DROP_PUSH_WATCHDOG_TIMEOUT — a safety net, not the expected path. The
-# whole sequence normally takes pullback + pullback_hold + lunge + hold +
-# return (~1.7s at default values), comfortably inside the 3s timeout.
-func _tick_drop_push_watchdog(delta: float) -> void:
-	if not _drop_pushing:
-		return
-	_drop_push_watchdog_timer -= delta
-	if _drop_push_watchdog_timer <= 0.0:
-		position = _body_home_pos
-		# Back to the normal resting state — solid again, same as the tween's
-		# own final step. Leaving this disabled (as an earlier version of
-		# this did) is exactly what let Elana walk straight through her.
-		_set_body_collision_enabled(true)
-		_drop_pushing = false
-
 # Toggles every piece _build_convex_body_collision() generated as one unit.
-# Drop Push uses this so the recoil leg of the motion is purely visual
-# (collision off — can't drag Elana backward while easing the body through/
-# near her) and only the forward thrust leg actually solidifies, so the
-# physical push and the explicit apply_knockback() below land together.
+# The hole entrance uses this so Elana standing on/inside his silhouette
+# doesn't get physically shoved around while the sequence plays — solid
+# again the instant she's released (see start_hole_entrance_sequence()).
 func _set_body_collision_enabled(enabled: bool) -> void:
 	for piece in _body_collision_pieces:
 		if is_instance_valid(piece):
-			piece.disabled = not enabled
+			# set_deferred: this can be called from a body_entered signal,
+			# and the physics server rejects a direct toggle mid-query-flush.
+			piece.set_deferred("disabled", not enabled)
 
-# Whole root body recoils left (windup, collision OFF), holds, then thrusts
-# straight back to _body_home_pos (the actual push — collision back ON
-# right as the thrust starts, so it's still solid once she's home). A Tween
-# rather than the manual await-loop _head/_tail visuals use elsewhere in
-# this file, since this is a simple one-shot sequence with no per-frame
-# state to react to mid-animation. apply_knockback() fires in the same
-# callback that re-enables collision, both timed to the instant the forward
-# thrust begins — computed away from Hollowfang's center (same idea
-# SpikyZone's own knockback above already uses), not a fixed axis, so it
-# still reads as "pushed toward the arena" regardless of which side she's on.
-func _start_drop_push(body: Node) -> void:
-	# Awaited by start_drop_push_sequence() now (the cutscene needs to know
-	# when the whole motion is actually done, not just started), via
-	# `await tween.finished` at the end below.
-	_drop_pushing = true
-	_drop_push_watchdog_timer = DROP_PUSH_WATCHDOG_TIMEOUT
+# Public — called once by dialog_marker.gd's Boss 1 Drop Entrance cutscene
+# (BOSS1_DROP_ENTRANCE). assets/hollowfang_update/README.md Step 6: replaces
+# the old Drop Push entirely. Boss1HoleEntranceCutscene sits in the real
+# vertical shaft above his head (see full_map.tscn), positioned right at
+# HollowfangEntranceArt's own seat() spot, so by the time this fires she's
+# already fallen there naturally — the snap onto seat() below is a no-op
+# in practice, not an actual teleport. Her feet track seat() every frame
+# (no gravity) until pushed, then she takes the same damage/knockback
+# distance/knockback time the old Drop Push used, just toward the fixed
+# direction his picture always faces (he never turns, unlike SpikyZone's
+# knockback which has to work from either side).
+#
+# Reentrant-safe: seat() travels up during the lift/roar beats (she's
+# pinned to it, not frozen in place), which can carry her back through
+# Boss1HoleEntranceCutscene's own trigger zone mid-sequence — guard against
+# that re-firing this from the top.
+func start_hole_entrance_sequence(body: Node) -> void:
+	if _hole_entrance_running:
+		return
+	_hole_entrance_running = true
 	_set_body_collision_enabled(false)
-	# Captured NOW, before anything moves — not re-derived from global_position
-	# later inside the callback below. drop_push_pullback_dist (220px) is
-	# bigger than SpikyZone2's own 112px offset from center, so by the time
-	# the callback used to run, the recoil had already carried the root PAST
-	# Elana's position — "away from Hollowfang's current position" then
-	# pointed backward from her actual stance, pushing her toward the tail
-	# instead of the arena. Her true resting-stance direction is fixed here
-	# instead, before the recoil can throw it off.
-	var push_dir: Vector2 = (body.global_position - global_position).normalized()
-	var pullback_target: Vector2 = _body_home_pos - Vector2(drop_push_pullback_dist, 0)
-	var tween := create_tween()
-	# Explicit physics-frame processing — position is a physics-relevant
-	# property and every other per-frame write in this file (Head/Tail
-	# easing) happens from _physics_process() too; create_tween() defaults to
-	# idle-frame processing, which would step this animation out of lockstep
-	# with move_and_slide() running every physics frame regardless of state.
-	tween.set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
-	tween.tween_property(self, "position", pullback_target, drop_push_pullback_time)
-	tween.tween_interval(drop_push_pullback_hold_time)
-	tween.tween_callback(func():
-		_set_body_collision_enabled(true)
-		if is_instance_valid(body):
-			if body.has_method("take_damage"):
-				body.take_damage(drop_push_damage, false, self)
-			if body.has_method("apply_knockback"):
-				var speed: float = drop_push_knockback_dist / drop_push_lunge_time
-				body.apply_knockback(push_dir * speed, drop_push_lunge_time)
-	)
-	tween.tween_property(self, "position", _body_home_pos, drop_push_lunge_time)
-	tween.tween_callback(func(): _drop_pushing = false)
-	await tween.finished
+	var entrance: HollowfangEntranceArt = _art.entrance
+	# Bound methods, not lambdas — a lambda captures outer local variables
+	# by value at creation time, so a `func(): some_local = true` connected
+	# here would silently mutate its own private copy, never the loop
+	# below's variable. Instance fields + real method callbacks sidestep
+	# that entirely since they always read/write the live object state.
+	_hole_pushed = false
+	_hole_seq_finished = false
+	entrance.pushed.connect(_on_hole_entrance_pushed, CONNECT_ONE_SHOT)
+	entrance.finished.connect(_on_hole_entrance_finished, CONNECT_ONE_SHOT)
+	# Ask Jeff answer (both entrances in one visit): if the normal entrance
+	# already ran this visit, he's already awake — landed() would no-op
+	# (only arms from "sleep"), so skip straight to the lift/roar/push beats
+	# instead of replaying the sleep/landed approach from scratch.
+	if _asleep:
+		entrance.landed()
+	else:
+		entrance.push_only()
+	while not _hole_pushed and is_instance_valid(self) and is_instance_valid(body):
+		body.global_position = entrance.seat()
+		body.velocity = Vector2.ZERO
+		await get_tree().physics_frame
+	if is_instance_valid(body):
+		# Ask Jeff answer: a near-death hit here caps at 1 HP instead of
+		# killing her — take_damage()'s own reduction math (defense, shields,
+		# Life Barrier...) means the actual HP loss isn't known in advance,
+		# so when her current HP is at or below the raw damage amount, skip
+		# take_damage() (and its own die() check) entirely and floor her by
+		# hand instead of risking a kill this cutscene hit isn't meant to
+		# cause.
+		if GameData.hp <= float(hole_entrance_damage):
+			GameData.hp = 1.0
+			if body.has_method("add_camera_trauma"):
+				body.add_camera_trauma(0.5)
+		elif body.has_method("take_damage"):
+			body.take_damage(hole_entrance_damage, false, self)
+		if body.has_method("apply_knockback"):
+			var speed: float = hole_entrance_knockback_dist / hole_entrance_knockback_time
+			body.apply_knockback(HOLE_PUSH_DIR.normalized() * speed, hole_entrance_knockback_time)
+	finish_entrance_reposition()
+	while not _hole_seq_finished and is_instance_valid(self):
+		await get_tree().physics_frame
+	_set_body_collision_enabled(true)
+	_hole_entrance_running = false
+
+func _on_hole_entrance_pushed() -> void:
+	_hole_pushed = true
+
+func _on_hole_entrance_finished() -> void:
+	_hole_seq_finished = true
 
 # Real collision-based hit detection for Bite AND Charge Bite (same
 # hitbox, same head, just different targeting) — whatever the head's
@@ -662,24 +675,36 @@ func _update_head_bite_visual(delta: float) -> void:
 	# generic "ease home" default below would otherwise fight them. Same
 	# reason for _roaring — play_roar_shake()'s jitter would get fought
 	# (and likely fully overwritten) by this function's own per-frame
-	# lerp-to-home otherwise.
-	if _roaring or state == State.CHARGE_HOLD or state == State.CHARGE_RETURN or state == State.BITE_HOLD or state == State.BITE_RETURN or state == State.BITE_STUNNED:
+	# lerp-to-home otherwise. Bite's own states aren't listed here anymore —
+	# art.head_slam() (assets/hollowfang) now owns the whole roar/swing/
+	# hit/get-up sequence for all of TELEGRAPH_BITE/BITE/BITE_HOLD/
+	# BITE_STUNNED/BITE_RETURN, below, so there's nothing left for them to
+	# fight over.
+	if _roaring or state == State.CHARGE_HOLD or state == State.CHARGE_RETURN:
 		return
-	var target = _head_home_pos
+	# Default target is the real art's own reported head pose/angle — idle
+	# rest pose outside an attack it owns, or Bite's own sequence throughout
+	# TELEGRAPH_BITE/BITE/BITE_HOLD/BITE_STUNNED/BITE_RETURN above. Charge
+	# Bite/Eject below still override target/target_rot with their own
+	# hand-tuned lerp — Charge Bite's 3-position combo can't be collapsed
+	# onto a single fixed-frame thrust animation without changing the
+	# attack's actual reach (see _start_charge_combo()), so its hitbox stays
+	# on the old targeting on purpose, not because it hasn't been migrated.
+	# head_place() already returns a world position (HollowfangArt._head()
+	# resolves through Sprite2D.to_global()) — convert into _head's own
+	# parent space (the boss root) rather than assuming a shared origin.
+	var target = to_local(_art.head_place())
+	var target_rot = _art.head_angle()
 	var rate = 10.0
 	match state:
-		State.TELEGRAPH_BITE:
-			target = _head_home_pos - _bite_lunge_offset.normalized() * BITE_PULLBACK_DIST
-			rate = 6.0
-		State.BITE:
-			target = _head_home_pos + _bite_lunge_offset
-			rate = 18.0
 		State.TELEGRAPH_CHARGE:
 			target = _charge_pullback_origin - _charge_pullback_dir * _charge_pullback_dist
+			target_rot = 0.0
 			rate = 8.0
 		State.CHARGE_BITE:
 			if _charge_step < _charge_targets.size():
 				target = _charge_targets[_charge_step]
+			target_rot = 0.0
 			rate = 20.0
 		State.TELEGRAPH_EJECT, State.EJECT_HOLD, State.EJECT_SPIKES:
 			# Same duck target through all three phases (wind down, hold
@@ -690,8 +715,11 @@ func _update_head_bite_visual(delta: float) -> void:
 			# doesn't change across EJECT_HOLD/EJECT_SPIKES, the head just
 			# settles there and stays — no separate "freeze" logic needed.
 			target = _body_duck_target()
+			target_rot = 0.0
 			rate = 7.0
-	_head.position = _head.position.lerp(target, clamp(delta * rate, 0.0, 1.0))
+	var t = clamp(delta * rate, 0.0, 1.0)
+	_head.position = _head.position.lerp(target, t)
+	_head.rotation = lerp_angle(_head.rotation, target_rot, t)
 
 # Same "unconditional every frame, settles home as a no-op otherwise" shape
 # as _update_head_bite_visual — telegraph raises the tail, the active swing
@@ -723,50 +751,48 @@ func _update_tail_slam_visual(delta: float) -> void:
 	_tail.rotation = lerp_angle(_tail.rotation, target_rot, t)
 	_tail.position = _tail.position.lerp(target_pos, t)
 
-# Root position gets the same "unconditionally home unless actively
-# animating" treatment _head/_tail already get above — hard-pinned, not
-# eased, since unlike Head/Tail nothing should ever legitimately leave it
-# mid-frame outside Drop Push's own tween. Added after her root position
-# was observed drifting forward from her authored full_map placement right
-# from the start of the fight, before Drop Push ever ran — move_and_slide()
-# performs its own initial-overlap recovery even at zero velocity, so if her
-# collision happens to sit slightly embedded in nearby terrain at her
-# placed spot, the engine can nudge her out of it on its own. Re-asserting
-# the true position every frame makes that (or any other stray nudge)
-# self-correct immediately instead of silently sticking.
+# Root position gets the same "unconditionally home" treatment _head/_tail
+# already get above — hard-pinned, not eased, since nothing should ever
+# legitimately move it (the hole entrance no longer moves her body either,
+# see start_hole_entrance_sequence()). Added after her root position was
+# observed drifting forward from her authored full_map placement right from
+# the start of the fight — move_and_slide() performs its own initial-overlap
+# recovery even at zero velocity, so if her collision happens to sit
+# slightly embedded in nearby terrain at her placed spot, the engine can
+# nudge her out of it on its own. Re-asserting the true position every frame
+# makes that (or any other stray nudge) self-correct immediately instead of
+# silently sticking.
 func _anchor_body_position() -> void:
-	if not _drop_pushing:
-		position = _body_home_pos
+	position = _body_home_pos
 
 func _update_hp_bar() -> void:
+	# Retired in favor of the top-of-screen boss bar (assets/ui_windows/top) --
+	# still updating the fill size above costs nothing since it's invisible.
+	$HPBar.visible = false
 	_hp_fill.size.x = clamp(hp / float(max_hp), 0.0, 1.0) * _hp_bg.size.x
 
 func _get_target() -> Node:
 	return get_tree().get_first_node_in_group("player")
 
 func _physics_process(delta: float) -> void:
+	if _dead:
+		return
 	if _attack_cooldown > 0.0:
 		_attack_cooldown -= delta
 	_update_hp_bar()
 	_update_head_bite_visual(delta)
 	_update_tail_slam_visual(delta)
 	_tick_spiky_dot(delta)
-	_tick_drop_push_watchdog(delta)
 	match state:
 		State.IDLE:
 			_tick_idle()
-		# Semi-opaque red ColorRect on TailSlamTriggerZone flashes
-		# tail_warn_flash_count times over tail_warn_duration before the
-		# actual telegraph/swing begins — a heads-up on WHERE it's about to
-		# land, separate from (and before) the tail's own windup.
+		# DangerZone (_danger_zone.start(), triggered in
+		# _start_tail_slam_warning()) flashes on its own clock — a heads-up
+		# on WHERE the Tail Slam is about to land, separate from (and
+		# before) the tail's own windup.
 		State.WARN_TAIL_SLAM:
 			_state_timer -= delta
-			var elapsed: float = tail_warn_duration - _state_timer
-			var toggle_interval: float = tail_warn_duration / (tail_warn_flash_count * 2.0)
-			var toggle_index: int = int(elapsed / toggle_interval)
-			$TailSlamTriggerZone/WarnFlash.visible = (toggle_index % 2 == 0)
 			if _state_timer <= 0.0:
-				$TailSlamTriggerZone/WarnFlash.visible = false
 				_start_tail_slam()
 		State.TELEGRAPH_BITE, State.TELEGRAPH_CHARGE, State.TELEGRAPH_SPIT, \
 		State.TELEGRAPH_TAIL, State.TELEGRAPH_EJECT, State.TELEGRAPH_CAVE:
@@ -787,31 +813,23 @@ func _physics_process(delta: float) -> void:
 				else:
 					state = State.BITE_HOLD
 					_state_timer = 1.0
-		# Same idea as Charge Bite's CHARGE_HOLD — freeze at the landed spot
-		# instead of letting the generic "ease back toward home" default
-		# start dragging the head back the instant the lunge ends.
+		# Freezes nothing itself anymore — art.head_slam()'s own down_time/
+		# get-up pacing (tuned in _ready()) now covers the whole hold, and
+		# _update_head_bite_visual()'s generic per-frame update tracks it.
 		State.BITE_HOLD:
 			_state_timer -= delta
 			if _state_timer <= 0.0:
 				state = State.BITE_RETURN
 				_state_timer = 1.5
-				_bite_return_start_pos = _head.position
-		# Stuck at the lunge point (frozen, same as BITE_HOLD) for the full
-		# bite_stun_duration instead of the normal 1s hold, then eases home
-		# via the same BITE_RETURN every other bite already uses.
+		# Same idea as BITE_HOLD above, just bite_stun_duration long instead
+		# of the normal 1s.
 		State.BITE_STUNNED:
 			_state_timer -= delta
 			if _state_timer <= 0.0:
 				state = State.BITE_RETURN
 				_state_timer = 1.5
-				_bite_return_start_pos = _head.position
-		# Explicit progress-based lerp, same shape as CHARGE_RETURN — reliably
-		# takes the full 1.5s rather than the generic per-frame rate decay's
-		# exponential approach.
 		State.BITE_RETURN:
 			_state_timer -= delta
-			var t = 1.0 - clamp(_state_timer / 1.5, 0.0, 1.0)
-			_head.position = _bite_return_start_pos.lerp(_head_home_pos, t)
 			if _state_timer <= 0.0:
 				_start_recover()
 		State.CHARGE_BITE:
@@ -856,7 +874,11 @@ func _physics_process(delta: float) -> void:
 				_start_recover()
 		State.SPIT:
 			_state_timer -= delta
+			var target = _get_target()
+			if target:
+				_art.spit.look(_art.spit.aim_at(target.global_position))
 			if _state_timer <= 0.0:
+				_art.spit.close()
 				_start_recover()
 		State.TAIL_SLAM:
 			_state_timer -= delta
@@ -875,6 +897,7 @@ func _physics_process(delta: float) -> void:
 		State.EJECT_SPIKES:
 			_state_timer -= delta
 			if _state_timer <= 0.0:
+				_art.eject.uncurl()
 				_start_recover()
 		State.CAVE_SLAM_RISE:
 			_state_timer -= delta
@@ -909,6 +932,8 @@ func _physics_process(delta: float) -> void:
 	_anchor_body_position()
 
 func _tick_idle() -> void:
+	if _asleep:
+		return
 	if _attack_cooldown > 0.0:
 		return
 	# No attacks while any cutscene owns control (camera pan, Drop Push's
@@ -916,10 +941,11 @@ func _tick_idle() -> void:
 	# during these, so nothing should be able to start hitting her.
 	if GameData.in_cutscene:
 		return
-	# Drop Push (including its warmup) is exclusive with the normal attack
-	# cycle — mutual exclusion goes both ways, see the state == State.IDLE
-	# check _is_drop_push_sequence_still_valid() does on its side.
-	if _drop_pushing or _drop_push_pending:
+	# Redundant with the in_cutscene check above in practice (the hole
+	# entrance only ever runs while BossCameraLock() holds in_cutscene true)
+	# — kept as an explicit belt-and-suspenders guard anyway, same as the
+	# old Drop Push had.
+	if _hole_entrance_running:
 		return
 	# No fixed priority order — if Elana's standing in more than one
 	# trigger zone's overlap, every zone she's actually inside gets an
@@ -928,13 +954,22 @@ func _tick_idle() -> void:
 	# uniformly among them.
 	var eligible: Array = []
 	if _elana_in_bite_trigger:
-		eligible.append({"last_attack": 0, "start": func(): _start_telegraph(State.TELEGRAPH_BITE, bite_telegraph_time)})
+		eligible.append({"last_attack": 0, "start": func():
+			_start_telegraph(State.TELEGRAPH_BITE, bite_telegraph_time)
+			_art.head_slam()
+		})
 	if _elana_in_spit_trigger and _spit_volley_ready():
-		eligible.append({"last_attack": 2, "start": func(): _start_telegraph(State.TELEGRAPH_SPIT, 0.7)})
+		eligible.append({"last_attack": 2, "start": func():
+			_start_telegraph(State.TELEGRAPH_SPIT, 0.7)
+			_art.spit_open()
+		})
 	if _elana_in_charge_trigger:
 		eligible.append({"last_attack": 1, "start": _start_charge_combo})
 	if _elana_in_eject_trigger:
-		eligible.append({"last_attack": 4, "start": func(): _start_telegraph(State.TELEGRAPH_EJECT, eject_telegraph_time)})
+		eligible.append({"last_attack": 4, "start": func():
+			_start_telegraph(State.TELEGRAPH_EJECT, eject_telegraph_time)
+			_art.eject_curl()
+		})
 	if _elana_in_tail_trigger:
 		eligible.append({"last_attack": 3, "start": _start_tail_slam_warning})
 	if not eligible.is_empty():
@@ -974,14 +1009,21 @@ func _maybe_start_cave_disruptor() -> bool:
 	_start_cave_disruptor()
 	return true
 
-# Entry point for both the trigger-zone path and the random pick — shows
-# the WarnFlash heads-up on TailSlamTriggerZone before anything else
-# happens (WARN_TAIL_SLAM's countdown in _physics_process calls the actual
-# _start_tail_slam() once it finishes).
+# Entry point for both the trigger-zone path and the random pick — starts
+# the DangerZone heads-up before anything else happens (WARN_TAIL_SLAM's
+# countdown in _physics_process calls the actual _start_tail_slam() once
+# it finishes).
 func _start_tail_slam_warning() -> void:
 	state = State.WARN_TAIL_SLAM
 	_state_timer = tail_warn_duration
-	$TailSlamTriggerZone/WarnFlash.visible = true
+	# far_tail_strike()'s own picture (started the instant the warning ends,
+	# in _start_tail_slam() below) runs on a fixed clock of its own up to
+	# HollowfangFarTailArt.HIT, independent of this state's timer — summed
+	# here so the zone's last flash lines up with the real hit_ground signal.
+	var swing_to_hit := 0.0
+	for i in range(1, HollowfangFarTailArt.HIT + 1):
+		swing_to_hit += HollowfangFarTailArt.TIMES[i]
+	_danger_zone.start(tail_warn_duration + swing_to_hit)
 
 # Computes where the tail's hit zone needs to land (position + angle) so
 # it lands exactly on TailSlamTriggerZone regardless of distance from the
@@ -998,6 +1040,11 @@ func _start_tail_slam() -> void:
 	# whenever the box isn't exactly that distance away.
 	var hit_offset: Vector2 = $Tail/TailHitZone/CollisionShape2D.position
 	_tail_landed_local_pos = to_local(box_pos - hit_offset.rotated(_tail_landed_angle))
+	# Visual only — _tail itself keeps turning/moving toward _tail_landed_pos
+	# behind the scenes (see _update_tail_slam_visual) so TailHitZone still
+	# lands exactly on the box; it's just hidden now in favor of far_tail's
+	# own fixed-reach picture.
+	_art.far_tail_strike()
 	_start_telegraph(State.TELEGRAPH_TAIL, tail_telegraph_time)
 
 # Shared setup for Charge Bite's 3-hit combo, used by both the trigger-zone
@@ -1012,6 +1059,12 @@ func _start_charge_combo() -> void:
 	_charge_pullback_dir = (_charge_targets[0] - _head_home_pos).normalized()
 	_charge_pullback_dist = BITE_PULLBACK_DIST + CHARGE_FIRST_PULLBACK_EXTRA
 	_start_telegraph(State.TELEGRAPH_CHARGE, charge_windup_time)
+	# Visual only — plays once and covers all 3 hits on its own (see
+	# hollowfang_thrust_art.gd). The real hitbox stays on _charge_targets
+	# above/below, unchanged: a single fixed-frame thrust animation can't
+	# reach 3 different x positions, and the 3-position spread is the whole
+	# point of this combo, so it isn't something to collapse onto the art.
+	_art.thrusts()
 
 func _start_cave_disruptor() -> void:
 	_start_telegraph(State.TELEGRAPH_CAVE, cave_disruptor_telegraph_time)
@@ -1161,6 +1214,13 @@ func _launch_telegraphed_attack() -> void:
 		State.TELEGRAPH_EJECT:
 			state = State.EJECT_HOLD
 			_state_timer = eject_pre_fire_hold_time
+			# show_spikes() wants its goals right when the hold starts (so the
+			# spikes visibly push out toward them during the hold), not when
+			# fire() actually launches — compute them once here and reuse the
+			# same points in _fire_eject_spikes() so the real projectiles fly
+			# exactly where the art showed them aiming.
+			_eject_goals = _compute_eject_goals()
+			_art.eject.show_spikes(_eject_goals)
 		State.TELEGRAPH_CAVE:
 			_cave_slam_step = 0
 			_cave_rocks_spawned = 0
@@ -1168,6 +1228,12 @@ func _launch_telegraphed_attack() -> void:
 			state = State.CAVE_SLAM_RISE
 			_state_timer = cave_disruptor_rise_time
 			_play_body_anim("cave_disruptor")
+			# Rocks already fall on their own timer via _tick_cave_rock_spawn()
+			# below — stalactites left unset on the art (see hollowfang_art.gd),
+			# so this is just the visual, run the same cave_disruptor_slam_count
+			# times as the real rise/strike loop (tail_slam.speed tuned in
+			# _ready() so its total length roughly matches that loop's own).
+			_art.tail_slams(cave_disruptor_slam_count)
 
 # Fires one shot at a time (spit_count of them, spit_fire_interval apart)
 # instead of all at once — each shot re-aims fresh at the target's CURRENT
@@ -1185,48 +1251,60 @@ func _fire_spit_volley() -> void:
 			return
 		if not is_instance_valid(self) or state != State.SPIT:
 			return
-		# Head's own local position relative to the shared parent (root's
-		# position + Head's offset from root), not the root/belly's own
-		# position — same "local position matched to the future shared parent"
-		# pattern used for every other runtime-spawned node this session.
-		var head_root_pos = position + _head.position
-		var spit = SPIT_SCENE.instantiate()
 		var spread = deg_to_rad(randf_range(-15.0, 15.0))
-		var aim_dir = (target.global_position - _head.global_position).rotated(spread).normalized()
+		# aim_at()/shoot() (assets/hollowfang) know the real mouth position for
+		# whichever of the 5 head poses this angle picks — aiming or spawning
+		# from _head's own position instead would miss on the low/high shots,
+		# per hollowfang_spit_art.gd's own note on aim_at().
+		var aim_angle = _art.spit.aim_at(target.global_position) + spread
+		var aim_dir = Vector2.from_angle(aim_angle)
+		var mouth_world: Vector2 = _art.spit.shoot(aim_angle)
+		var spit = SPIT_SCENE.instantiate()
 		spit.aim_direction = aim_dir
 		spit.damage = spit_damage
 		spit.source = self
-		spit.position = head_root_pos + aim_dir * 60.0
+		# Local position matched to the shared future parent (get_parent(), a
+		# sibling of this boss, not a child of it) — same pattern as every
+		# other runtime-spawned node this session (_spawn_cave_rock() etc).
+		spit.position = get_parent().to_local(mouth_world)
 		spit.resolved.connect(_on_spit_resolved.bind(spit))
 		_spit_volley_pending.append(spit)
 		get_parent().call_deferred("add_child", spit)
 		if i < spit_count - 1:
 			await get_tree().create_timer(spit_fire_interval).timeout
 
-# Spikes launch from wherever the head has ducked to (target above pulls it
-# toward the body's own collision center during the telegraph) out to
-# random points scattered across EjectSpikesTriggerZone's actual box —
+# Random points scattered across EjectSpikesTriggerZone's actual box —
 # "eject spikes to the middle part at random spots", not aimed at the
-# player.
-func _fire_eject_spikes() -> void:
+# player. Computed once when EJECT_HOLD starts (see TELEGRAPH_EJECT above)
+# so art.eject.show_spikes() and _fire_eject_spikes() agree on where
+# they're going.
+func _compute_eject_goals() -> Array:
 	var shape_node: CollisionShape2D = $EjectSpikesTriggerZone/CollisionShape2D
 	var center: Vector2 = shape_node.global_position
 	var half_size: Vector2 = shape_node.shape.size / 2.0
-	var launch_global_pos: Vector2 = _head.global_position
-	# Local position matched to the shared future parent, same pattern as
-	# _fire_spit_volley()'s head_root_pos.
-	var launch_local_pos: Vector2 = position + _head.position
+	var goals: Array = []
 	for i in spike_count:
-		var target_global = center + Vector2(
+		goals.append(center + Vector2(
 			randf_range(-half_size.x, half_size.x),
 			randf_range(-half_size.y, half_size.y)
-		)
-		var aim_dir = (target_global - launch_global_pos).normalized()
+		))
+	return goals
+
+# art.eject.fire() reports back one {position, angle} per spike actually
+# shown (world coordinates) — using those instead of re-deriving aim_dir
+# ourselves keeps the real projectiles exactly where the art visibly aimed
+# them during the hold.
+func _fire_eject_spikes() -> void:
+	for shot in _art.eject.fire():
+		var aim_dir: Vector2 = Vector2.from_angle(shot["angle"])
 		var spike = SPIKE_SCENE.instantiate()
 		spike.aim_direction = aim_dir
 		spike.damage = spike_damage
 		spike.source = self
-		spike.position = launch_local_pos + aim_dir * 20.0
+		# Local position matched to the shared future parent (get_parent(), a
+		# sibling of this boss, not a child of it) — same pattern as every
+		# other runtime-spawned node this session (_spawn_cave_rock() etc).
+		spike.position = get_parent().to_local(shot["position"])
 		get_parent().call_deferred("add_child", spike)
 
 # A resolved spit stops counting; whatever it hatched starts counting in
@@ -1260,7 +1338,7 @@ func apply_boss_damage(damage: int) -> void:
 	# shape — see this file's own header comment), so it calls the same
 	# shared GameData.spawn_crit_aware_damage_number() hit_handler.gd and
 	# elemander.gd use, instead of hand-copying the consume-and-clear logic.
-	GameData.spawn_crit_aware_damage_number(damage, _head.global_position)
+	GameData.spawn_crit_aware_damage_number(damage, _head.global_position, _head)
 	_flash_hit()
 	if hp <= 0:
 		_die()
@@ -1408,31 +1486,95 @@ func play_roar_shake() -> void:
 	_head.position = _head_home_pos
 	_roaring = false
 
-# Same "★★★" floating label charger.gd's own self-stun uses. Timed off
-# bite_stun_duration directly rather than await-ing that duration itself,
-# so it can't drift out of sync if bite_stun_duration is tuned later.
+const ENTRANCE_ROAR_TRAUMA: float = 0.7
+
+# Public — called by dialog_marker.gd's Boss1NormalEntrance() partway
+# through its camera pan (assets/hollowfang_update/README.md Step 5: "the
+# roar starts 1.35s after it"). wake()'s own alone-path timing (no one
+# standing on his head) drives eyes/growl/lift/roar/finished from here on.
+func wake_entrance() -> void:
+	_art.entrance.wake()
+
+# Public — moves him off the sleep/hole-aligned spot (full_map.tscn's
+# authored position, chosen so his sleeping picture lines up under the
+# real shaft above) and onto arena_position, the fight spot the room's
+# platforms/spikes/Cave Disruptor rock-drops were actually tuned around.
+# _body_home_pos has to move with it, or _anchor_body_position() would
+# just snap him right back every frame. Called once each entrance reaches
+# the point where he's fully awake, right before the caller's camera
+# reveal/lock reads get_camera_bounds() (CameraBoundsZone is a child of
+# this node, so it only reports the fight-position bounds after this runs)
+# — both Boss1NormalEntrance() (dialog_marker.gd) and
+# start_hole_entrance_sequence() need this.
+func finish_entrance_reposition() -> void:
+	position = arena_position
+	_body_home_pos = position
+
+# Public — connects elana's camera trauma (same 0.7 the old fixed-tween-
+# timing shake used) to the entrance art's own roar_started signal, so the
+# shake lands at the exact moment he actually roars instead of a hardcoded
+# offset into the pan/hold. One-shot: each entrance only roars once.
+# play_roar_shake() rides along as pure head-hitbox jitter — the picture has
+# its own baked-in head shake, and the two don't touch the same transform.
+func connect_entrance_roar(elana: Node) -> void:
+	_art.entrance.roar_started.connect(func():
+		play_roar_shake()
+		if is_instance_valid(elana) and elana.has_method("add_camera_trauma"):
+			elana.add_camera_trauma(ENTRANCE_ROAR_TRAUMA)
+	, CONNECT_ONE_SHOT)
+
+# Same GameData.show_stun_stars() charger.gd's own self-stun uses, anchored
+# to _head rather than the root since that's the part that actually moves
+# for the bite. He has no real sprite yet (HeadVisual is a ColorRect
+# placeholder), so this won't show anything on screen until he gets one --
+# show_stun_stars() no-ops without a Sprite2D/AnimatedSprite2D to anchor to.
 func _show_bite_stun_indicator() -> void:
-	if is_instance_valid(_bite_stun_indicator):
-		return
-	_bite_stun_indicator = GameData.make_stun_indicator()
-	_head.add_child(_bite_stun_indicator)
-	await get_tree().create_timer(bite_stun_duration).timeout
-	if is_instance_valid(_bite_stun_indicator):
-		_bite_stun_indicator.queue_free()
-		_bite_stun_indicator = null
+	GameData.show_stun_stars(_head, bite_stun_duration)
 
 func _die() -> void:
+	if _dead:
+		return
+	_dead = true
+	_disable_all_hitboxes()
+	_art.die()
 	GameData.mark_removed(get_tree().current_scene.scene_file_path, name)
 	GameData.gain_xp(xp_reward)
 	GameData.reset_boss_camera()
 	boss_died.emit()
+	_turn_to_dust()
+
+# assets/hollowfang_turns_to_golden_dust.md -- runs after the above (drops,
+# exit, saving) already happened, so none of it waits on this. Fire-and-
+# forget: _die() doesn't await this.
+func _turn_to_dust() -> void:
+	await _art.death.died
+	await get_tree().create_timer(1.2, false).timeout      # he lies still
+	await TurnToDust.start(_art.death, 3.0).finished        # about 4.5 seconds until the last speck is gone
 	queue_free()
+
+# No attacks, no hitboxes, no damage from touching him, no flashing warning
+# — called both from _die() (mid-fight) and from _ready()'s is_removed()
+# branch (already dead on a later load, where _body_collision_pieces was
+# never built — the loop below is then just a harmless no-op).
+func _disable_all_hitboxes() -> void:
+	_set_body_collision_enabled(false)
+	$Head/HeadCollision/CollisionPolygon2D.disabled = true
+	for zone: Area2D in [$Hurtbox, $Head/Hurtbox, $Head/BiteZone, $BiteTriggerZone, $SpitTriggerZone,
+			$Tail/TailHitZone, $TailSlamTriggerZone, $ChargeBiteTriggerZone, $EjectSpikesTriggerZone,
+			$SpikyZone, $SpikyZone2]:
+		zone.monitoring = false
+		zone.monitorable = false
+	_danger_zone.stop()
+	for e in _spit_volley_pending:                  # whatever spit/Swarmers are still out there
+		if is_instance_valid(e):
+			e.queue_free()
+	_spit_volley_pending.clear()
 
 # Body Hurtbox — armored, high defense. Standard on_hit/on_elemental_hit
 # interface (same shape hit_handler.gd's is), routed through the shared
 # apply_boss_damage() rather than its own separate hp.
 func on_hit(_hit_direction: int, damage: int, _is_magic: bool = false, _attacker: Node = null) -> void:
-	if hp <= 0:
+	if hp <= 0 or _asleep:
 		return
 	var final_damage = GameData.calc_damage(float(damage), float(body_defense))
 	apply_boss_damage(final_damage)

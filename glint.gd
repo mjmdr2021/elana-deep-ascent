@@ -2,6 +2,7 @@ extends Node2D
 
 const FOLLOW_SPEED: float = 10.0
 const NATURAL_COLOR: Color = Color(0.6, 0.95, 1.0, 0.9)
+const NATURAL_HOVER_OFFSET: Vector2 = Vector2(18.0, -20.0)  # _update_position()'s no-weapon target, facing.x not yet applied
 
 const WEAPON_LIGHT_OFFSET: Dictionary = {
 	"fist":       Vector2(16, 16),
@@ -18,25 +19,34 @@ const WEAPON_LUNGE: Dictionary = {
 	"chain_claw": 5.0,
 }
 
+# assets/elana_and_glint -- GlintSprite.scout_look only knows these 4 short
+# names (its sheet dictionary has no "scout_fist"); fist scouting keeps his
+# normal look, same as the .get() default below.
+const SCOUT_LOOK_KEY: Dictionary = {
+	"sword": "sword", "spear": "spear", "warhammer": "hammer", "chain_claw": "claw",
+}
+
 var _hover_time: float = 0.0
 var _flash_timer: float = 0.0
 var _kill_flash_timer: float = 0.0
 var _swing_flash_timer: float = 0.0
 var _story_glow_active: bool = false
-var _story_glow_elapsed: float = 0.0
-const STORY_GLOW_PULSE_SPEED: float = 8.0
 var _prev_hp: int = 0
 var _prev_xp: int = 0
 var _was_attacking: bool = false
 var _warhammer_delay: float = 0.0
+var _prev_elana_facing: int = 0
 
-@onready var _sprite: Sprite2D = $Sprite2D
+@onready var _sprite: GlintSprite = $Sprite2D
 @onready var _light: PointLight2D = $Light
-@onready var _herb_glow: PointLight2D = $HerbGlow
+@onready var _glint_light: GlintLight = $Sprite2D/GlintLight
 @onready var _scout_camera: Camera2D = $ScoutCamera
 @onready var _body_shape: CollisionShape2D = $BodyShape
+@onready var _glint_transform: GlintTransform = get_parent().get_node("GlintTransform")
 var _base_light_scale: float = 1.0
+var _glint_light_brightness: float = 0.45
 var _effects_material: ShaderMaterial = null
+var _still_timer: float = 0.0
 # Multiplies the main light's energy/scale in _update_light() — driven down
 # by area effects like Pollen Puffer's cloud, decays back to 1.0 (full
 # brightness) once nothing is actively holding it down. Same
@@ -75,20 +85,44 @@ func _scout_leash_radius() -> float:
 	return SCOUT_LEASH_RADIUS_BASE + GameData.scout_leash_radius_bonus
 var _was_scouting: bool = false
 
+# Assigned here, not in _ready(), because GlintLight (assets/glint_light,
+# a child of Glint) needs to find this material already on the sprite
+# when IT runs _ready() -- children's _ready() fires before their
+# parent's, but _enter_tree() fires top-down (parent before children),
+# so this is the only hook that's guaranteed to run first. $Sprite2D is
+# used directly rather than the @onready _sprite var, which isn't
+# assigned yet this early.
+func _enter_tree() -> void:
+	_effects_material = ShaderMaterial.new()
+	_effects_material.shader = preload("res://elana_sprite_effects.gdshader")
+	# contrast's default (1.0) is a no-op for every other user of this
+	# shader (Elana) -- Glint alone pushes his colors away from mid-gray so
+	# his flat line/fill art (incl. the herb recolor above) reads punchier.
+	_effects_material.set_shader_parameter("contrast", 1.5)
+	$Sprite2D.material = _effects_material
+	# A NodePath assigned to GlintLight's exported `body: CanvasItem` from
+	# the .tscn didn't resolve (confirmed: body read back null) -- setting
+	# it directly here instead, same early hook so it's in place before
+	# GlintLight's own _ready() reads it.
+	$Sprite2D/GlintLight.body = $Sprite2D
+
 func _ready() -> void:
 	_prev_hp = GameData.hp
 	_prev_xp = GameData.xp
 	z_index = 1
 	_base_light_scale = _light.texture_scale
-	_effects_material = ShaderMaterial.new()
-	_effects_material.shader = preload("res://elana_sprite_effects.gdshader")
-	_sprite.material = _effects_material
+	_glint_light_brightness = _glint_light.brightness
 
 func _process(delta: float) -> void:
 	if GameData.glint_scouting:
 		if not _was_scouting:
 			_was_scouting = true
-			_sprite.visible = true
+			# GlintTransform's own to_glint() (X pressed with a weapon — see
+			# elana.gd's scout_glint handler) already set this false the
+			# instant it started and owns it until the glow finishes; forcing
+			# it true here on the same frame would pop him into view early.
+			if not _glint_transform.is_running():
+				_sprite.visible = true
 			_sprite.modulate = NATURAL_COLOR
 			_scout_camera.make_current()
 			# A stuck episode's cached recovery target (see
@@ -98,6 +132,12 @@ func _process(delta: float) -> void:
 			# stops a target picked under the other mode from lingering in
 			# across the switch.
 			_was_stuck_last_frame = false
+		_sprite.busy = true
+		# assets/elana_and_glint -- his 4 scouting looks, one per weapon he
+		# could come back to (fist keeps his normal look); no falling smear
+		# while scouting, whatever weapon he's showing.
+		_sprite.scout_look = SCOUT_LOOK_KEY.get(GameData.current_weapon, "")
+		_sprite.fall_speed = 0.0
 		_process_scouting(delta)
 		return
 	if _was_scouting:
@@ -112,23 +152,55 @@ func _process(delta: float) -> void:
 	_kill_flash_timer = max(0.0, _kill_flash_timer - delta)
 	_swing_flash_timer = max(0.0, _swing_flash_timer - delta)
 	if _story_glow_active:
-		_story_glow_elapsed += delta
-		var pulse = 0.5 + 0.5 * sin(_story_glow_elapsed * STORY_GLOW_PULSE_SPEED)
-		_effects_material.set_shader_parameter("glow_outline_alpha", pulse)
+		# assets/intro_scene -- steady, not pulsing, same reasoning as
+		# elana.gd's own _tick_status_effects().
+		_effects_material.set_shader_parameter("glow_outline_alpha", 1.0)
 
 	var elana = get_parent()
 	var weapon = GameData.current_weapon
 	var has_weapon = weapon != "fist"
 	var has_herb = GameData.active_herb != null
 
-	# Normally mirrors Elana's own facing (hovers beside/behind her, looking
-	# the same way she does). During a frozen cutscene lock she's instead
-	# posed in front of Elana's face — flip the other way so they visibly
-	# face each other instead of both facing the same direction.
-	if GameData.glint_position_locked and not GameData.glint_lock_follows_facing:
-		_sprite.flip_h = elana.facing == 1
+	# GlintSprite's own idle animations (assets/glint/glint_sprite.gd) — busy
+	# while he's posed for a cutscene or hidden as a weapon (matters once the
+	# transform's glow ends and reveals him again, so he doesn't pop back in
+	# mid-cute-animation); still_time drives his 25s sleep timer.
+	_sprite.busy = has_weapon or GameData.glint_position_locked
+	_sprite.scout_look = ""
+	# assets/elana_and_glint -- art pixels/sec, 0 on the ground or rising;
+	# pixel_size is GlintSprite's own export (1.0 unless the sprite itself
+	# is scaled, same convention GlintTransform's own pixel_size uses).
+	_sprite.fall_speed = 0.0 if elana.is_on_floor() else maxf(0.0, elana.velocity.y) / _sprite.pixel_size
+	if absf(elana.velocity.x) > 10.0:
+		_still_timer = 0.0
 	else:
+		_still_timer += delta
+	_sprite.still_time = _still_timer
+
+	# assets/intro_scene -- frozen for one of the story scenes: intro_scene.gd
+	# is the sole source of truth for his look/position for its whole run
+	# (its own explicit _glint_looks() calls), not Elana's facing -- none of
+	# the facing-driven effects below (auto flip_h, the turn-smear, the
+	# weapon-light wobble) should fight it.
+	var _frozen_for_scene: bool = GameData.glint_position_locked and not GameData.glint_lock_follows_facing
+
+	# Normally mirrors Elana's own facing (hovers beside/behind her, looking
+	# the same way she does), whether or not she's in the "dynamic" lock
+	# (stays opposite her facing, same rule either way). A frozen intro
+	# scene is the one case that's entirely its own call instead.
+	if not _frozen_for_scene:
 		_sprite.flip_h = elana.facing == -1
+
+	# assets/elana_and_glint -- the moment Elana's facing flips, he darts to
+	# her other side; GlintSprite.turn() draws the smear between where he
+	# was and wherever _update_position() below puts him this frame, so the
+	# lerp needs to be bypassed (instant snap) on this one frame only, or
+	# the smear would race ahead of his own slow catch-up.
+	if _prev_elana_facing == 0:
+		_prev_elana_facing = elana.facing
+	var facing_just_flipped: bool = elana.facing != _prev_elana_facing and not _frozen_for_scene
+	var _pos_before_move: Vector2 = global_position
+	_prev_elana_facing = elana.facing
 
 	if GameData.hp < _prev_hp:
 		_flash_timer = 0.25
@@ -150,12 +222,28 @@ func _process(delta: float) -> void:
 	else:
 		_warhammer_delay = max(0.0, _warhammer_delay - delta)
 
-	_update_shape(weapon, has_weapon, elana.facing)
+	if not _frozen_for_scene:
+		_update_shape(delta, weapon, has_weapon, elana.facing)
+	else:
+		# assets/intro_scene -- during a frozen scene, intro_scene.gd moves
+		# $Sprite2D itself (its own global_position pin, see its _process())
+		# completely independently of this root's own position -- GlintLight
+		# rides along for free since it's a child of the sprite, but _light
+		# (a sibling of the sprite under THIS root, not the sprite) doesn't,
+		# so left alone it just glows at wherever the root sits (her normal
+		# beside-her follow spot) while the sprite itself is still animating
+		# in from wherever the scene started him (user-reported: the light
+		# was already fading in at her side while he was still visibly
+		# floating in from elsewhere). Keeping it pinned to the sprite's own
+		# local position instead makes the glow travel with him.
+		_light.position = _sprite.position
 	if GameData.glint_position_locked:
 		_update_locked_position(delta, elana)
 	else:
-		_update_position(delta, elana, weapon, has_weapon)
-	_update_color(has_weapon, has_herb)
+		_update_position(delta, elana, weapon, has_weapon, facing_just_flipped)
+	if facing_just_flipped:
+		_sprite.turn(_pos_before_move)
+	_update_color(has_weapon)
 	_update_light(has_weapon, has_herb)
 
 # Scripted cutscene positioning — dynamic mode holds her opposite Elana's
@@ -263,7 +351,21 @@ func _shape_clear_at(space: PhysicsDirectSpaceState2D, pos: Vector2) -> bool:
 	query.shape = _body_shape.shape
 	query.collision_mask = 1
 	query.transform = Transform2D(0.0, pos)
+	query.exclude = _ladder_top_rids()
 	return space.intersect_shape(query, 1).is_empty()
+
+# Ladders' top landing platforms (assets/mine_decor, one-way) show up as
+# solid from every direction to raw shape queries -- Godot's one-way
+# collision only applies inside move_and_slide, not intersect_shape/
+# cast_motion (confirmed: a circle placed right at or below Top still
+# reports a hit). Elana gets around this with a collision exception while
+# actually climbing; Glint never climbs, so he should never treat a ladder
+# as solid at all, in either mode.
+func _ladder_top_rids() -> Array[RID]:
+	var rids: Array[RID] = []
+	for l in get_tree().get_nodes_in_group("ladder"):
+		rids.append(l.top_floor().get_rid())
+	return rids
 
 # Searches the small area above outward from `from` for the nearest
 # position her shape doesn't overlap terrain at. Falls back to `fallback`
@@ -349,6 +451,7 @@ func _move_with_collision(from: Vector2, to: Vector2, safe_pos: Vector2, delta: 
 	shape_query.shape = _body_shape.shape
 	shape_query.collision_mask = 1
 	shape_query.transform = Transform2D(0.0, from)
+	shape_query.exclude = _ladder_top_rids()
 	# cast_motion() sweeps the shape from `from` along (to - from) in one
 	# call and returns the safe fraction of that move before it would hit
 	# anything — replaced a two-step "check the destination is clear, and
@@ -370,18 +473,63 @@ func _move_with_collision(from: Vector2, to: Vector2, safe_pos: Vector2, delta: 
 # start/stop pattern as elana.gd's trigger_story_glow/stop_story_glow.
 func trigger_story_glow() -> void:
 	_story_glow_active = true
-	_story_glow_elapsed = 0.0
 
 func stop_story_glow() -> void:
 	_story_glow_active = false
 	_effects_material.set_shader_parameter("glow_outline_alpha", 0.0)
 
-func _update_shape(weapon: String, has_weapon: bool, facing: int) -> void:
-	_sprite.visible = not has_weapon
+func _update_shape(delta: float, weapon: String, has_weapon: bool, facing: int) -> void:
+	# GlintTransform (assets/glint) owns _sprite.visible/_glint_light's
+	# brightness exclusively while its glow is playing (it already sets them
+	# directly at the right moments — see its to_weapon()/to_glint()/_end())
+	# — fighting it here every frame would pop him visible/invisible (and his
+	# own ambient light back on) mid-glow instead of only once it finishes.
+	if not _glint_transform.is_running():
+		_sprite.visible = not has_weapon
+		_glint_light.brightness = 0.0 if has_weapon else _glint_light_brightness
 	var size = WEAPON_LIGHT_OFFSET.get(weapon, Vector2(16, 16)) if has_weapon else Vector2(16, 16)
-	_light.position = Vector2(facing * size.x / 2.0, size.y / 2.0)
+	var target := Vector2(facing * size.x / 2.0, size.y / 2.0)
+	# Eases to the mirrored side instead of snapping there the instant facing
+	# flips — same lerp speed _update_position() uses for his own sprite, so
+	# the light catches up at a matching pace.
+	_light.position = _light.position.lerp(target, FOLLOW_SPEED * delta)
 
-func _update_position(delta: float, elana: Node, weapon: String, has_weapon: bool) -> void:
+# Glint's color of the moment, for GlintTransform.color — teal normally, or
+# the active herb's line color (same mapping HUD's herb gauge and his own
+# light recolor already use).
+func current_glow_color() -> Color:
+	if GameData.active_herb != null:
+		var herb_id: String = HUD.HERB_GAUGE_IDS.get(GameData.active_herb.item_id, "")
+		if GlintLight.HERBS.has(herb_id):
+			return Color(GlintLight.HERBS[herb_id].line)
+	return Color("43dbee")
+
+# Where he visibly floats beside Elana when he has no weapon to be — while
+# he's a weapon this same node instead sits glued to her (see
+# _update_position()'s has_weapon branch), so reading global_position at the
+# moment scouting starts would fly the glow to a point basically on top of
+# her. Scouting starts to_glint() wants this spot instead (see elana.gd's
+# scout_glint handler), and _process_scouting() takes over from there anyway.
+func natural_hover_global(elana: Node2D) -> Vector2:
+	return elana.to_global(Vector2(_hover_x(elana), NATURAL_HOVER_OFFSET.y))
+
+# elana.gd's flip_offset_x (her sprite's own local nudge when facing left,
+# off-center art) already buys the facing=-1 side ~16 extra px of real visual
+# clearance from Glint's hover spot for free; facing=1 gets none, which is
+# what let him visibly clip/overlap her head there (confirmed by repeated
+# screenshots at identical gap=10 numbers: clean on the left, clipping on the
+# right). Matching that same 16px of headroom on the right side closes it.
+# HOVER_RIGHT_NUDGE is an extra rightward push on top of that, requested
+# after the first fix still looked a little close on the right side.
+const HOVER_RIGHT_NUDGE: float = 8.0
+
+func _hover_x(elana: Node2D) -> float:
+	var x: float = elana.facing * NATURAL_HOVER_OFFSET.x
+	if elana.facing == 1:
+		x += -elana.flip_offset_x + HOVER_RIGHT_NUDGE
+	return x
+
+func _update_position(delta: float, elana: Node, weapon: String, has_weapon: bool, snap: bool = false) -> void:
 	var target: Vector2
 	var speed: float = FOLLOW_SPEED
 	if has_weapon:
@@ -399,17 +547,17 @@ func _update_position(delta: float, elana: Node, weapon: String, has_weapon: boo
 			target = Vector2(0.0, 3.0)
 	else:
 		var hover = Vector2(0.0, sin(_hover_time * 2.5) * 4.0)
-		target = Vector2(elana.facing * 18.0, -20.0) + hover
+		target = Vector2(_hover_x(elana), NATURAL_HOVER_OFFSET.y) + hover
 	# Still tethered/lerping toward target exactly as before — just routed
 	# through the same wall-collision check scouting already uses, so she
 	# stops just short of a wall she'd otherwise hover into/through instead
 	# of clipping through it, without breaking the follow behavior itself.
-	var intended_local: Vector2 = position.lerp(target, speed * delta)
+	var intended_local: Vector2 = target if snap else position.lerp(target, speed * delta)
 	var intended_global: Vector2 = elana.to_global(intended_local)
 	var allowed_global: Vector2 = _move_with_collision(global_position, intended_global, elana.global_position, delta)
 	position = elana.to_local(allowed_global)
 
-func _update_color(has_weapon: bool, has_herb: bool) -> void:
+func _update_color(has_weapon: bool) -> void:
 	if GameData.transform_delay_timer > 0.0:
 		_sprite.modulate = Color(0.5, 0.5, 0.55)
 		return
@@ -427,12 +575,25 @@ func _update_color(has_weapon: bool, has_herb: bool) -> void:
 	else:
 		col = NATURAL_COLOR
 
-	if has_herb and _flash_timer <= 0.0 and _kill_flash_timer <= 0.0:
-		col = col.lerp(GameData.active_herb.color, 0.4)
-
+	# Herb coloring now comes from assets/glint_light's shader (line/fill
+	# recolor on the real sprite art), not a modulate lerp here.
 	_sprite.modulate = col
 
 func _update_light(has_weapon: bool, has_herb: bool) -> void:
+	# This runs every frame regardless of the Glint root's own `visible`
+	# (story scenes hide him for a stretch at the very start -- see
+	# elana.gd's _start_intro_cutscene()) -- letting energy/scale keep
+	# lerping toward full while he's hidden meant they'd already be fully
+	# charged by the time he's actually revealed, so he'd pop on at full
+	# brightness instantly instead of the lerp below ever being visible as a
+	# fade (user-reported: "the lighting is abrupt when glint arrived").
+	# Holding both at 0 while hidden instead means the same lerp starts from
+	# scratch the moment he's shown, reading as the fade it was always meant
+	# to be.
+	if not visible:
+		_light.energy = 0.0
+		_light.texture_scale = 0.0
+		return
 	# Luminosity+ (Elana tree, +25%/lvl) and Herb Integration (Glint tree,
 	# flat +30% while a herb is active) add together, not multiply — maxed
 	# Luminosity+ (75%) plus Herb Integration is +105% total, not +127.5%.
@@ -464,8 +625,6 @@ func _update_light(has_weapon: bool, has_herb: bool) -> void:
 	_light.color = _light.color.lerp(Color.WHITE, 0.15)
 	var target_scale: float = _base_light_scale * (1.0 + glow_bonus) * _dim_factor
 	_light.texture_scale = lerp(_light.texture_scale, target_scale, 0.1)
-
-	var herb_glow_target: float = 1.4 if has_herb else 0.0
-	_herb_glow.energy = lerp(_herb_glow.energy, herb_glow_target, 0.12)
-	if has_herb:
-		_herb_glow.color = _herb_glow.color.lerp(GameData.active_herb.color, 0.2)
+	# HerbGlow's own energy/color are no longer driven here -- HerbAura
+	# (assets/herb_aura, wired to Elana's `light` slot as this same node)
+	# owns turning it on/off and tinting it now.

@@ -1464,6 +1464,9 @@ func _build_frost_beam_glow_texture() -> void:
 	_frost_beam_glow.texture_scale = 1.0
 
 func _update_hp_bar() -> void:
+	# Retired in favor of the top-of-screen boss bar (assets/ui_windows/top) --
+	# still updating the fill size above costs nothing since it's invisible.
+	$HPBar.visible = false
 	var pct = float(hp) / float(max_hp) if max_hp > 0 else 0.0
 	_hp_fill.size.x = _hp_bg.size.x * clamp(pct, 0.0, 1.0)
 
@@ -1475,7 +1478,7 @@ func _apply_damage(damage: int) -> void:
 	# shape), so it calls the same shared GameData.spawn_crit_aware_damage_
 	# number() hit_handler.gd/hollowfang.gd use, instead of hand-copying
 	# the consume-and-clear logic.
-	GameData.spawn_crit_aware_damage_number(damage, global_position)
+	GameData.spawn_crit_aware_damage_number(damage, global_position, self)
 	if hp <= 0:
 		hp = 0
 		_die()

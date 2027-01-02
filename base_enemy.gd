@@ -140,6 +140,50 @@ const JUMP_VELOCITY = -280.0
 # stat controls pace everywhere instead of only wherever someone remembers
 # to read attack_cooldown_time directly.
 @export var attack_speed_mult: float = 1.0
+# Which frame (0-indexed) the primary "attack" animation's hit lands on —
+# generalizes what used to be a flat hardcoded 4 in _attack_hit_delay(), so
+# an alt_attack_anim below (a different clip, its own hit frame) can share
+# the same timing machinery. Every existing enemy already hits on frame 4,
+# so this default leaves them all unaffected.
+@export var attack_hit_frame: int = 4
+# assets/ants/README.md step 3, "second attacks" — Normal Ant's "leap" and
+# Warrior Ant's "stab" are a random second look for their attack, same
+# damage/cooldown, just their own animation and hit frame. Empty (every
+# other enemy) means no alt attack ever gets picked.
+@export var alt_attack_anim: String = ""
+@export var alt_attack_hit_frame: int = 4
+# Added to AttackZone's forward offset (enemy.gd's _update_zones()) only
+# while alt_attack_anim is the one actually playing — leap/stab visually
+# reach further than the base attack, so they're allowed to land from
+# further out too (2026-12-31, user explicit).
+@export var alt_attack_reach_bonus: float = 0.0
+var _current_attack_anim: String = "attack"
+var _current_attack_hit_frame: int = 4
+
+# assets/ants/README.md — "AntArt.setup($AnimatedSprite2D, ant)". enemy.tscn
+# and flying_enemy.tscn both default this to their ant ("normal_ant" /
+# "flying_ant" respectively) so every bare placement gets it for free;
+# every wrapper scene that wants its OWN sprite (warrior_ant.tscn,
+# crazed_bat.tscn, etc.) overrides it back to "" to opt out.
+@export var ant_type: String = ""
+
+# assets/ants/README.md step 4 (slash) — a second AnimatedSprite2D layered
+# in front of the main one, hidden until the base "attack" animation
+# reaches slash_trigger_frame. slash_ant_type empty (every enemy without
+# one) means none of this ever builds or runs.
+@export var slash_ant_type: String = ""
+@export var slash_trigger_frame: int = 3
+var _slash_sprite: AnimatedSprite2D = null
+var _slash_playing: bool = false
+# assets/ants/README.md step 2 — normal walk speed the art was timed for
+# (40/20/45 for the ants). 0.0 = don't touch speed_scale at all.
+@export var walk_normal_speed: float = 0.0
+
+# assets/ants/README.md step 6 (death) — "" Hurtbox/attack/AI turn off the
+# instant death starts; _dying_falls opts into real gravity instead of
+# freezing in place (Flying Ant only — see flying_enemy.gd).
+var _is_dying: bool = false
+var _dying_falls: bool = false
 
 func get_effective_attack_cooldown() -> float:
 	return attack_cooldown_time / max(0.01, attack_speed_mult)
@@ -223,6 +267,8 @@ func _ready() -> void:
 	# sprite-only enemies -- same ColorRect-or-sprite branch hit_handler.gd's
 	# own _set_flash_color() already uses, just applied to the capture side
 	# too now.
+	if ant_type != "" and _sprite:
+		AntArt.setup(_sprite, ant_type)
 	var visual_rect = get_node_or_null("ColorRect")
 	original_color = visual_rect.color if visual_rect else Color.WHITE
 	aggro_zone_offset = abs($AggroZone.position.x)
@@ -235,6 +281,14 @@ func _ready() -> void:
 	if attack_zone:
 		attack_zone.body_entered.connect(_on_attack_zone_body_entered)
 		attack_zone.body_exited.connect(_on_attack_zone_body_exited)
+	if slash_ant_type != "" and _sprite:
+		_slash_sprite = AnimatedSprite2D.new()
+		_slash_sprite.name = "SlashSprite"
+		_slash_sprite.visible = false
+		_slash_sprite.z_index = _sprite.z_index + 1
+		add_child(_slash_sprite)
+		_slash_sprite.position = _sprite.position
+		AntArt.setup(_slash_sprite, slash_ant_type)
 
 func _on_aggro_zone_body_entered(body: Node) -> void:
 	if body.is_in_group("player"):
@@ -287,17 +341,22 @@ func _physics_process(delta: float) -> void:
 		_pending_knockback = Vector2.ZERO
 		_pending_knockup_special_float = false
 	_apply_gravity(delta)
-	_tick_attack(delta)
-	# Pause horizontal movement for the whole attacking state (windup through
-	# the swing's animation tail) — mirrors the sprite already showing the
-	# "attack" anim for this exact window, so the visual and the motion agree.
-	var is_attacking_now = attack_windup_timer > 0.0 or attack_anim_timer > 0.0
-	if not is_stunned and not is_attacking_now:
-		_move(delta)
-		if slow_timer > 0.0:
-			velocity.x *= slow_factor
-	elif not is_stunned:
+	if _is_dying:
 		velocity.x = 0.0
+		if not _dying_falls:
+			velocity.y = 0.0
+	else:
+		_tick_attack(delta)
+		# Pause horizontal movement for the whole attacking state (windup through
+		# the swing's animation tail) — mirrors the sprite already showing the
+		# "attack" anim for this exact window, so the visual and the motion agree.
+		var is_attacking_now = attack_windup_timer > 0.0 or attack_anim_timer > 0.0
+		if not is_stunned and not is_attacking_now:
+			_move(delta)
+			if slow_timer > 0.0:
+				velocity.x *= slow_factor
+		elif not is_stunned:
+			velocity.x = 0.0
 	_update_zones()
 	_update_hp_bar()
 	_update_sprite()
@@ -311,6 +370,11 @@ func _update_sprite() -> void:
 	if _sprite == null or _sprite.sprite_frames == null:
 		return
 	_sprite.flip_h = direction > 0
+	if _is_dying:
+		_hide_slash_overlay()
+		if _sprite.sprite_frames.has_animation("death") and _sprite.animation != "death":
+			_sprite.play("death")
+		return
 	# Stunned enemies freeze on whatever frame they were on the instant the
 	# stun landed, instead of continuing to play through their animation —
 	# except types that opt out (flying_enemy keeps idling mid-air).
@@ -318,38 +382,86 @@ func _update_sprite() -> void:
 		if _sprite.is_playing():
 			_sprite.pause()
 		_was_stunned_sprite = true
+		_hide_slash_overlay()
 		return
 	if _was_stunned_sprite:
 		_was_stunned_sprite = false
 		_sprite.play()
 	var frames = _sprite.sprite_frames
 	var anim: String = ""
-	if (attack_windup_timer > 0.0 or attack_anim_timer > 0.0) and frames.has_animation("attack"):
-		anim = "attack"
+	if (attack_windup_timer > 0.0 or attack_anim_timer > 0.0) and frames.has_animation(_current_attack_anim):
+		anim = _current_attack_anim
 	elif abs(velocity.x) > 5.0 and frames.has_animation("walk"):
 		anim = "walk"
 	elif frames.has_animation("idle"):
 		anim = "idle"
 	if anim != "" and _sprite.animation != anim:
 		_sprite.play(anim)
+	# assets/ants/README.md step 2 — walk art is timed for walk_normal_speed;
+	# a faster chase speeds the animation up to match (0 = untouched, every
+	# non-ant enemy's speed_scale stays the default 1.0 as before).
+	if walk_normal_speed > 0.0:
+		_sprite.speed_scale = abs(velocity.x) / walk_normal_speed if anim == "walk" else 1.0
+	_update_slash_overlay()
 
-# How long the "attack" animation actually takes to play through once —
-# read from the SpriteFrames data instead of guessing a constant, so it
-# stays correct if the animation's frame count/speed ever changes.
+# assets/ants/README.md step 4 — shows/plays "slash" once the base "attack"
+# animation reaches slash_trigger_frame, hides it the instant the attack
+# ends (or is interrupted by a hit/death, both handled above/below).
+func _update_slash_overlay() -> void:
+	if _slash_sprite == null:
+		return
+	var attacking_with_slash = (attack_windup_timer > 0.0 or attack_anim_timer > 0.0) \
+			and _current_attack_anim == "attack"
+	if attacking_with_slash and _sprite.animation == "attack" and _sprite.frame >= slash_trigger_frame:
+		_slash_sprite.flip_h = _sprite.flip_h
+		_slash_sprite.speed_scale = _sprite.speed_scale
+		if not _slash_playing:
+			_slash_playing = true
+			_slash_sprite.visible = true
+			_slash_sprite.play("slash")
+	else:
+		_hide_slash_overlay()
+
+func _hide_slash_overlay() -> void:
+	if _slash_playing:
+		_slash_playing = false
+		_slash_sprite.visible = false
+
+# How long the current attack animation (_current_attack_anim — the base
+# "attack", or alt_attack_anim when _pick_attack_variant() rolled it) takes
+# to play through once — read from the SpriteFrames data instead of
+# guessing a constant, so it stays correct if the animation's frame
+# count/speed ever changes.
 func _attack_anim_duration() -> float:
-	if _sprite == null or _sprite.sprite_frames == null or not _sprite.sprite_frames.has_animation("attack"):
+	if _sprite == null or _sprite.sprite_frames == null or not _sprite.sprite_frames.has_animation(_current_attack_anim):
 		return 0.0
-	var frame_count = _sprite.sprite_frames.get_frame_count("attack")
-	var speed = _sprite.sprite_frames.get_animation_speed("attack")
+	var frame_count = _sprite.sprite_frames.get_frame_count(_current_attack_anim)
+	var speed = _sprite.sprite_frames.get_animation_speed(_current_attack_anim)
 	return float(frame_count) / speed if speed > 0.0 else 0.0
 
-# Time to reach the 5th frame (index 4) of the attack animation — the hit
-# lands there instead of on a flat generic windup, syncing damage to the swing.
+# Time to reach the current attack's hit frame (_current_attack_hit_frame —
+# attack_hit_frame for the base attack, alt_attack_hit_frame for the alt)
+# — the hit lands there instead of on a flat generic windup, syncing
+# damage to the swing.
 func _attack_hit_delay() -> float:
-	if _sprite == null or _sprite.sprite_frames == null or not _sprite.sprite_frames.has_animation("attack"):
+	if _sprite == null or _sprite.sprite_frames == null or not _sprite.sprite_frames.has_animation(_current_attack_anim):
 		return attack_windup_time
-	var speed = _sprite.sprite_frames.get_animation_speed("attack")
-	return 4.0 / speed if speed > 0.0 else attack_windup_time
+	var speed = _sprite.sprite_frames.get_animation_speed(_current_attack_anim)
+	return float(_current_attack_hit_frame) / speed if speed > 0.0 else attack_windup_time
+
+# assets/ants/README.md step 3 — picked fresh at the start of each windup
+# (not per-hit), so _attack_anim_duration()/_attack_hit_delay() above and
+# _update_sprite()'s own animation choice all agree on the same roll for
+# the whole cycle. Enemies with no alt_attack_anim set always land on the
+# base "attack" branch below, same as before this existed.
+func _pick_attack_variant() -> void:
+	if alt_attack_anim != "" and _sprite and _sprite.sprite_frames \
+			and _sprite.sprite_frames.has_animation(alt_attack_anim) and randf() < 0.5:
+		_current_attack_anim = alt_attack_anim
+		_current_attack_hit_frame = alt_attack_hit_frame
+	else:
+		_current_attack_anim = "attack"
+		_current_attack_hit_frame = attack_hit_frame
 
 func _apply_gravity(delta: float) -> void:
 	# 2026-09-07, real bug found (user: "i tested it didnt float and didnt
@@ -427,6 +539,7 @@ func _tick_attack(delta: float) -> void:
 		if attack_windup_timer <= 0:
 			_perform_attack()
 		return
+	_pick_attack_variant()
 	attack_windup_timer = _attack_hit_delay()
 	attack_anim_timer = max(attack_anim_timer, _attack_anim_duration())
 
@@ -438,6 +551,37 @@ func _perform_attack() -> void:
 		if not $WallCheck.is_colliding():
 			elana.take_damage(attack_damage, false, self)
 	attack_cooldown = get_effective_attack_cooldown()
+
+# assets/ants/README.md step 6 — duck-typed death hook (hit_handler.gd's
+# _die() calls this via has_method()), only actually engages when the
+# sprite has a "death" animation to play, so every enemy without one is
+# completely unaffected by this existing the way it was before this.
+# Turns off attack/hurtbox/AI the instant death starts; _update_sprite()
+# above plays "death" and holds its last frame. flying_enemy.gd overrides
+# this for its own drop/land sequence instead of calling it.
+func on_death() -> void:
+	if _sprite == null or _sprite.sprite_frames == null or not _sprite.sprite_frames.has_animation("death"):
+		return
+	_is_dying = true
+	target = null
+	attack_windup_timer = 0.0
+	attack_anim_timer = 0.0
+	var hurtbox = get_node_or_null("Hurtbox")
+	if hurtbox:
+		hurtbox.set_deferred("monitoring", false)
+	var attack_zone = get_node_or_null("AttackZone")
+	if attack_zone:
+		attack_zone.set_deferred("monitoring", false)
+
+# Matches on_death() above — waits for "death" to actually finish instead
+# of the generic 0.5s, only when it exists (same no-op-by-default guard).
+func death_linger_time() -> float:
+	if _sprite and _sprite.sprite_frames and _sprite.sprite_frames.has_animation("death"):
+		var frame_count = _sprite.sprite_frames.get_frame_count("death")
+		var speed = _sprite.sprite_frames.get_animation_speed("death")
+		if speed > 0.0:
+			return float(frame_count) / speed
+	return 0.5
 
 func _move(_delta: float) -> void:
 	pass

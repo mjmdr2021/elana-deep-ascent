@@ -231,6 +231,21 @@ func _physics_process(delta: float) -> void:
 	var elana = get_tree().get_first_node_in_group("player")
 	if elana == null:
 		return
+	# 2026-12-26, user-reported: "the fog is gone for a split second before
+	# everything loads correctly." Confirmed by testing (screenshotting the
+	# exact frame BootCover first goes invisible, right after a real scene
+	# load's own ~1.5s main-thread freeze): the catch-up burst of physics
+	# ticks right after that freeze can leave Elana's global_position NaN
+	# for a single tick -- elana.gd's own _physics_process already detects
+	# and recovers from this (see its _recover_from_nan()), but that
+	# recovery runs at the START of ITS NEXT tick, after whatever got
+	# pushed into this shader THIS tick already rendered. Skipping the
+	# uniform push (and the erase brush below, which would otherwise feed
+	# NaN into floor()/ceil() and misbehave) just leaves this frame's fog
+	# showing exactly what the last good tick already drew, instead of a
+	# corrupted elana_world_pos making the whole overlay sample as unfogged.
+	if is_nan(elana.global_position.x) or is_nan(elana.global_position.y):
+		return
 	_ensure_window_covers_view()
 	_overlay_material.set_shader_parameter("elana_world_pos", elana.global_position)
 	_overlay_material.set_shader_parameter("elana_reveal_radius", elana_reveal_radius)

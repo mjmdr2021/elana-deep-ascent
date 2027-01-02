@@ -1,0 +1,9 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="SpriteFrames" path="res://assets/bat/bite_effect_frames.tres" id="1"]
+
+[node name="BiteEffect" type="AnimatedSprite2D"]
+z_index = 5
+texture_filter = 1
+sprite_frames = ExtResource("1")
+animation = &"bite_effect"

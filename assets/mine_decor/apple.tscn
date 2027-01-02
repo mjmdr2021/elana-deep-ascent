@@ -1,0 +1,30 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://assets/mine_decor/apple.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/mine_decor/sprites/apple.png" id="2"]
+
+[sub_resource type="CircleShape2D" id="s"]
+radius = 3.5
+
+[sub_resource type="CircleShape2D" id="t"]
+radius = 6.0
+
+[node name="Apple" type="CharacterBody2D"]
+collision_layer = 0
+collision_mask = 1
+script = ExtResource("1")
+
+[node name="Sprite" type="Sprite2D" parent="."]
+texture_filter = 1
+position = Vector2(-0.5, -2)
+texture = ExtResource("2")
+
+[node name="Shape" type="CollisionShape2D" parent="."]
+shape = SubResource("s")
+
+[node name="Touch" type="Area2D" parent="."]
+collision_layer = 0
+collision_mask = 2
+
+[node name="Shape" type="CollisionShape2D" parent="Touch"]
+shape = SubResource("t")

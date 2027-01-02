@@ -1,0 +1,22 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Texture2D" path="res://assets/hollowfang_nest/decor/ribcage_back.png" id="1"]
+[ext_resource type="Texture2D" path="res://assets/hollowfang_nest/decor/ribcage_front.png" id="2"]
+
+[node name="Ribcage" type="Node2D"]
+
+[node name="Back" type="Sprite2D" parent="."]
+z_index = 1
+z_as_relative = false
+texture_filter = 1
+texture = ExtResource("1")
+centered = false
+offset = Vector2(-33, -31)
+
+[node name="Front" type="Sprite2D" parent="."]
+z_index = 50
+z_as_relative = false
+texture_filter = 1
+texture = ExtResource("2")
+centered = false
+offset = Vector2(-33, -31)
